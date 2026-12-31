@@ -1,0 +1,11 @@
+# All real state must stay outside the source checkout.
+*.sqlite*
+*.key
+*.pem
+*.enc
+*.pyc
+__pycache__/
+.env*
+validation/
+runtime/
+private/
