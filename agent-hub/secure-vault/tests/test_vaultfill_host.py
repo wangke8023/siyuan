@@ -19,6 +19,17 @@ class TestBridge(unittest.TestCase):
     def put(self,auth,expected=0,origin=ORIGIN,**kw):
         login=self.login(**kw);return self.h.handle(self.req('put',**auth,id=login['id'],expected_revision=expected,login=login),origin)
     def pull(self,auth,origin=ORIGIN,after=None,limit=16):return self.h.handle(self.req('pull',**auth,after=after,limit=limit),origin)
+    def test_reuse_requires_explicit_unique_collection(self):
+        from vaultfill_host import BridgeError
+        # setUp creates two distinct collections. Never silently pick one.
+        with self.assertRaises(BridgeError):self.h.create_pair_code(reuse_single=True)
+        isolated=AgentVault(pathlib.Path(self.tmp.name)/'another',create=True)
+        try:
+            bridge=BrowserBridge(isolated)
+            with self.assertRaises(BridgeError):bridge.create_pair_code(reuse_single=True)
+            first,_=bridge.create_pair_code();second,_=bridge.create_pair_code(reuse_single=True)
+            self.assertEqual(first,second)
+        finally:isolated.close()
     def test_pair_shared_scope_cas_and_conflict(self):
         self.assertTrue(self.put(self.a)['ok']);self.assertEqual(self.pull(self.b,OTHER)['records'][0]['login'],self.login());self.assertEqual(self.pull(self.c)['records'],[])
         self.assertEqual(self.put(self.b,expected=0,origin=OTHER,password='conflict')['error'],'conflict')

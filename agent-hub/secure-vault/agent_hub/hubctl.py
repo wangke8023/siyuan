@@ -42,7 +42,7 @@ def parser():
     sub.add_parser('doctor');sub.add_parser('status');d=sub.add_parser('describe');d.add_argument('ref')
     s=sub.add_parser('put');s.add_argument('ref');source=s.add_mutually_exclusive_group(required=True);source.add_argument('--file',type=Path);source.add_argument('--clipboard',action='store_true');source.add_argument('--prompt',action='store_true');source.add_argument('--stdin',action='store_true');s.add_argument('--kind',choices=['text','json','binary'],default='text');s.add_argument('--expect-version',type=int,default=0);s.add_argument('--expires-at',type=int)
     r=sub.add_parser('run');r.add_argument('--env',action='append',default=[]);r.add_argument('--file-env',action='append',default=[]);r.add_argument('--stdin-json',action='append',default=[]);r.add_argument('--timeout',type=int,default=300);r.add_argument('command',nargs=argparse.REMAINDER)
-    pair=sub.add_parser('browser-pair-code');pair.add_argument('--collection');pair.add_argument('--clipboard',action='store_true',required=True)
+    pair=sub.add_parser('browser-pair-code');choice=pair.add_mutually_exclusive_group();choice.add_argument('--collection');choice.add_argument('--reuse-single-collection',action='store_true');pair.add_argument('--clipboard',action='store_true',required=True)
     revoke=sub.add_parser('browser-unlink');revoke.add_argument('binding_id')
     return p
 
@@ -66,7 +66,7 @@ def main(argv=None):
             else:value=sys.stdin.buffer.read(MAX_BYTES+1)
             out=vault.put(args.ref,value,args.kind,args.expect_version,args.expires_at)
         elif args.action=='browser-pair-code':
-            bridge=BrowserBridge(vault);collection,code=bridge.create_pair_code(args.collection)
+            bridge=BrowserBridge(vault);collection,code=bridge.create_pair_code(args.collection,reuse_single=args.reuse_single_collection)
             # Explicit owner action only. Secret passed directly to clipboard
             # process stdin; never printed or passed in argv/env.
             subprocess.run(['/usr/bin/pbcopy'],input=code.encode(),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True)

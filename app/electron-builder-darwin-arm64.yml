@@ -50,6 +50,9 @@ mac:
       arch: "arm64"
 
 extraResources:
+  - from: "../agent-hub/secure-vault"
+    to: "agent-hub/secure-vault"
+    filter: ["agent_hub/**/*.py", "!**/__pycache__/**", "!**/*.pyc"]
   - from: "changelogs"
     to: "changelogs"
     filter: ["v${version}/**"]

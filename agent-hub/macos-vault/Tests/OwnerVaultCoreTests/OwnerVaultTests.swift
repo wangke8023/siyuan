@@ -1,0 +1,46 @@
+import XCTest
+import Foundation
+import CryptoKit
+import SQLite3
+@testable import OwnerVaultCore
+
+final class OwnerVaultTests: XCTestCase {
+    func makeFixture() throws -> (URL,OwnerVault,Data) {
+        let dir=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+        addTeardownBlock {try? FileManager.default.removeItem(at:dir)}
+        let key=Data(repeating:7,count:32),value=Data("synthetic-fixture-owner-only".utf8)
+        let keyPath=dir.appendingPathComponent("vault.key");try key.write(to:keyPath,options:.atomic);try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:keyPath.path)
+        let dbPath=dir.appendingPathComponent("vault.sqlite3");FileManager.default.createFile(atPath:dbPath.path,contents:nil,attributes:[.posixPermissions:0o600]);var db:OpaquePointer?;XCTAssertEqual(sqlite3_open(dbPath.path,&db),SQLITE_OK);defer{sqlite3_close(db)}
+        XCTAssertEqual(sqlite3_exec(db,"CREATE TABLE credential_versions(namespace TEXT,secret_key TEXT,version INTEGER,kind TEXT,expires_at INTEGER,created_at TEXT,ciphertext BLOB); CREATE TABLE credential_audit(namespace TEXT,secret_key TEXT,version INTEGER,action TEXT,occurred_at INTEGER);",nil,nil,nil),SQLITE_OK)
+        let aad=Data("[\"agent-hub-v1\",\"fixture\",\"owner-test\",1,\"text\",null,\"2026-01-01T00:00:00Z\"]".utf8)
+        let encrypted=try AES.GCM.seal(value,using:SymmetricKey(data:key),authenticating:aad).combined!
+        let hex=encrypted.map{String(format:"%02x",$0)}.joined()
+        XCTAssertEqual(sqlite3_exec(db,"INSERT INTO credential_versions VALUES('fixture','owner-test',1,'text',NULL,'2026-01-01T00:00:00Z',X'\(hex)')",nil,nil,nil),SQLITE_OK)
+        return(dir,OwnerVault(directory:dir),value)
+    }
+    func testReadAndAudit() throws {
+        let (dir,vault,value)=try makeFixture();let rows=try vault.list(query:"OWNER");XCTAssertEqual(rows.count,1);XCTAssertEqual(rows[0].id,"secret://fixture/owner-test")
+        XCTAssertEqual(try vault.readAfterOwnerAuthentication(rows[0]),value)
+        var db:OpaquePointer?;XCTAssertEqual(sqlite3_open_v2(dir.appendingPathComponent("vault.sqlite3").path,&db,SQLITE_OPEN_READONLY,nil),SQLITE_OK);defer{sqlite3_close(db)}
+        var s:OpaquePointer?;XCTAssertEqual(sqlite3_prepare_v2(db,"SELECT COUNT(*) FROM credential_audit WHERE action='get'",-1,&s,nil),SQLITE_OK);defer{sqlite3_finalize(s)};XCTAssertEqual(sqlite3_step(s),SQLITE_ROW);XCTAssertEqual(sqlite3_column_int(s,0),1)
+    }
+    func testUnsafePermissionsAndMetadataTamper() throws {
+        let (dir,vault,_)=try makeFixture();let rows=try vault.list();let key=dir.appendingPathComponent("vault.key")
+        try FileManager.default.setAttributes([.posixPermissions:0o644],ofItemAtPath:key.path);XCTAssertThrowsError(try vault.readAfterOwnerAuthentication(rows[0]))
+        try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:key.path)
+        var db:OpaquePointer?;sqlite3_open(dir.appendingPathComponent("vault.sqlite3").path,&db);sqlite3_exec(db,"UPDATE credential_versions SET created_at='2026-01-02T00:00:00Z'",nil,nil,nil);sqlite3_close(db)
+        XCTAssertThrowsError(try vault.readAfterOwnerAuthentication(rows[0]));XCTAssertThrowsError(try vault.readAfterOwnerAuthentication(vault.list()[0]))
+    }
+    func testVersionCASAndPythonInteroperability() throws {
+        let (_,vault,value)=try makeFixture();let old=try vault.list()[0]
+        let updated=try vault.saveAfterOwnerAuthentication(namespace:old.namespace,name:old.name,value:Data("rotated-synthetic".utf8),kind:"text",expectedVersion:old.version,expires:nil)
+        XCTAssertEqual(updated.version,2);XCTAssertThrowsError(try vault.readAfterOwnerAuthentication(old));XCTAssertEqual(try vault.readAfterOwnerAuthentication(updated),Data("rotated-synthetic".utf8))
+        XCTAssertThrowsError(try vault.saveAfterOwnerAuthentication(namespace:old.namespace,name:old.name,value:value,kind:"text",expectedVersion:old.version,expires:nil))
+        let source=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("secure-vault/agent_hub")
+        let python=URL(fileURLWithPath:"/opt/homebrew/bin/python3.11")
+        if FileManager.default.isExecutableFile(atPath:python.path) {
+            let p=Process();p.executableURL=python;p.arguments=["-B","-c","import sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); from secure_vault import AgentVault; v=AgentVault(Path(sys.argv[2])); assert v.get('secret://fixture/owner-test')==b'rotated-synthetic'; v.close()",source.path,vault.directory.path];p.standardOutput=FileHandle.nullDevice;p.standardError=FileHandle.nullDevice;try p.run();p.waitUntilExit();XCTAssertEqual(p.terminationStatus,0)
+        }
+    }
+}

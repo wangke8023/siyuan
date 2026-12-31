@@ -74,12 +74,17 @@ def unb64(data):return base64.urlsafe_b64decode(data+'='*(-len(data)%4))
 class BrowserBridge:
     def __init__(self,vault:AgentVault):
         self.vault=vault;self.db=vault.db;self.db.executescript(SCHEMA)
-    def create_pair_code(self,collection_id=None,ttl=600):
+    def create_pair_code(self,collection_id=None,ttl=600,*,reuse_single=False):
         """Only invoke from explicit local owner UI. Never expose via native host."""
-        if collection_id is None:collection_id=str(uuid.uuid4())
-        if not ID.fullmatch(collection_id) or not 1<=ttl<=600:fail('invalid_collection')
+        if (collection_id is not None and reuse_single) or not 1<=ttl<=600:fail('invalid_collection')
         code=secrets.token_urlsafe(32)
         with self.vault.transaction():
+            if reuse_single:
+                scopes=self.db.execute('SELECT id FROM browser_collections LIMIT 2').fetchall()
+                if len(scopes)!=1:fail('choose_collection_explicitly')
+                collection_id=scopes[0][0]
+            if collection_id is None:collection_id=str(uuid.uuid4())
+            if not isinstance(collection_id,str) or not ID.fullmatch(collection_id):fail('invalid_collection')
             self.db.execute('INSERT OR IGNORE INTO browser_collections(id) VALUES(?)',(collection_id,))
             self.db.execute('DELETE FROM browser_pair_codes WHERE expires_at<=?',(int(time.time()),))
             self.db.execute('INSERT INTO browser_pair_codes VALUES(?,?,?)',(digest(code),collection_id,int(time.time())+ttl))

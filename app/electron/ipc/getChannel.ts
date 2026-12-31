@@ -8,6 +8,7 @@ import {clipboardHandlers} from "./clipboard";
 import {connectionHandlers} from "./connectionCommands";
 import {systemSettingHandlers} from "./systemSettings";
 import {windowCommandHandlers} from "./windowCommands";
+import {agentHubHandlers} from "./agentHub";
 import type {IpcMainInvokeEvent} from "electron";
 import type {GetHandler, GetRequest} from "./getContract";
 
@@ -36,6 +37,7 @@ const handlers: Map<string, GetHandler> = new Map(Object.entries({
     ...connectionHandlers,
     ...systemSettingHandlers,
     ...windowCommandHandlers,
+    ...agentHubHandlers,
 }));
 
 const handleGet = async (event: IpcMainInvokeEvent, data: GetRequest): Promise<unknown> => {

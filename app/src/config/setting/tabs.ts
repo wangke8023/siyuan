@@ -22,6 +22,7 @@ import {registerFileTab} from "../tabs/fileTab";
 import {registerFlashcardTab} from "../tabs/flashcardTab";
 import {registerAiTab} from "../tabs/ai/aiTab";
 import {registerSecretsVariablesTab} from "../tabs/secretsVariablesTab";
+import {agentHubHidden, getAgentHubKeywords, mountAgentHubTab} from "../tabs/agentHubTab";
 import {registerExportTab} from "../tabs/exportTab";
 import {registerSearchTab} from "../tabs/searchTab";
 import {registerAppearanceTab} from "../tabs/appearanceTab";
@@ -74,6 +75,14 @@ const createSettingTabs = () => {
             hidden: () => isDisabledFeature("ai"),
             defaultSave: aiConfigApi.patch,
         }, registerAiTab),
+        agentHub: setting.panel({
+            id: "agentHub",
+            icon: "iconSparkles",
+            title: () => "Agent Hub",
+            hidden: agentHubHidden,
+            searchStrings: getAgentHubKeywords,
+            mount: mountAgentHubTab,
+        }),
         secretsVariables: setting.tab({
             id: "secretsVariables",
             icon: "iconSquareAsterisk",

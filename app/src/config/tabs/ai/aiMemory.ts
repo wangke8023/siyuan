@@ -47,7 +47,7 @@ const saveMemory = async (patch: Partial<Config.IMemory>, field?: "enabled" | "r
     }
 };
 
-const canManageMemory = () => {
+export const canManageMemory = () => {
     const memory = window.siyuan.config.ai.memory;
     return memory?.enabled && (!memory.modelId || !isBuiltinAIModelID(memory.modelId) ||
         getConfiguredBuiltinAIDefault("memory")?.modelId === memory.modelId);
