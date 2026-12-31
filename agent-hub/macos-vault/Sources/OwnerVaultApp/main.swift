@@ -23,32 +23,83 @@ struct OwnerView: View {
     @State private var authenticationInProgress=false
     @State private var editor:VaultEditRequest?
     @Environment(\.scenePhase) private var scenePhase
-    private let vault=OwnerVault()
+    private let vault:OwnerVault
+    init(vault:OwnerVault=OwnerVault()){self.vault=vault}
+    #if DEBUG
+    // Off-screen test-only fixture. No command-line switch or release auth bypass.
+    init(fixtureVault:OwnerVault, fixtureRows:[CredentialMetadata], selected:CredentialMetadata?){
+        vault=fixtureVault
+        _authorized=State(initialValue:true)
+        _rows=State(initialValue:fixtureRows)
+        _selection=State(initialValue:selected)
+    }
+    #endif
     var body: some View {
         Group {
             if !authorized { locked }
             else {
-                NavigationSplitView {
-                    List(selection:$selection) {
-                        ForEach(rows) { item in
-                            VStack(alignment:.leading,spacing:4) {
-                                Text(item.name).font(.body.weight(.medium))
-                                Text(item.namespace).font(.caption).foregroundStyle(.secondary)
-                            }.padding(.vertical,4).tag(item)
+                HStack(spacing:0) {
+                    VStack(alignment:.leading,spacing:0) {
+                        HStack {
+                            Text("凭据").font(.title2.weight(.semibold))
+                            Spacer()
+                            Button {conceal();editor=VaultEditRequest(item:nil)} label: {
+                                Image(systemName:"plus").font(.system(size:16,weight:.semibold))
+                            }.buttonStyle(.borderless).help("新增凭据").accessibilityLabel("新增凭据")
+                        }.padding(.horizontal,16).padding(.top,20).padding(.bottom,12)
+                        HStack(spacing:6) {
+                            Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
+                            TextField("搜索项目或凭据名称",text:$query).textFieldStyle(.plain)
+                            if !query.isEmpty {Button {query=""} label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.borderless).accessibilityLabel("清除搜索")}
+                        }.padding(9).background(.quaternary,in:RoundedRectangle(cornerRadius:9))
+                            .padding(.horizontal,14).onChange(of:query) { _ in load(reset:true) }
+                        ScrollView {
+                            VStack(spacing:5) {
+                                ForEach(rows) { item in
+                                    Button {
+                                        selection=item
+                                    } label: {
+                                        HStack(spacing:10) {
+                                            Image(systemName:item.kind == "binary" ? "lock.doc" : "key.horizontal")
+                                                .foregroundStyle(selection == item ? Color.accentColor : Color.secondary)
+                                            VStack(alignment:.leading,spacing:4) {
+                                                Text(item.name).font(.body.weight(.medium)).lineLimit(1)
+                                                Text(item.namespace).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                            }
+                                            Spacer(minLength:0)
+                                            if item.isExpired { Image(systemName:"clock.badge.exclamationmark").foregroundStyle(.orange).accessibilityLabel("已过期") }
+                                        }.padding(.vertical,10).padding(.horizontal,12)
+                                            .frame(maxWidth:.infinity,alignment:.leading)
+                                            .background(selection == item ? Color.accentColor.opacity(0.14) : Color.clear,
+                                                in:RoundedRectangle(cornerRadius:9))
+                                            .contentShape(Rectangle())
+                                    }.buttonStyle(.plain)
+                                        .accessibilityElement(children:.combine)
+                                        .accessibilityAddTraits(selection == item ? .isSelected : [])
+                                }
+                                if hasMore { Button("加载更多") {load(reset:false)}.padding() }
+                                if rows.isEmpty { Text("暂无凭据").font(.callout).foregroundStyle(.secondary).padding() }
+                            }.padding(.vertical,12).padding(.horizontal,10)
                         }
-                        if hasMore { Button("加载更多") {load(reset:false)} }
-                    }.searchable(text:$query,placement:.sidebar,prompt:"搜索项目或凭据名称")
-                    .navigationTitle("凭据")
-                    .onChange(of:query) { _ in load(reset:true) }
-                } detail: {
-                    if let selection { detail(selection) }
-                    else { VStack(spacing:12) {Image(systemName:"lock.shield").font(.system(size:44,weight:.light)).foregroundStyle(.secondary);Text("选择一项凭据").font(.title2.weight(.semibold));Text("仅在授权查看时解密，不进入普通知识库或 Agent 上下文。") .font(.callout).foregroundStyle(.secondary) }.frame(maxWidth:.infinity,maxHeight:.infinity) }
-                }.toolbar {
-                    Button { conceal();editor=VaultEditRequest(item:nil) } label: { Label("新增凭据",systemImage:"plus") }
-                    Button { lock() } label: { Label("锁定",systemImage:"lock") }
+                        Divider().padding(.horizontal,12)
+                        Button {lock()} label:{Label("锁定凭据库",systemImage:"lock").frame(maxWidth:.infinity,alignment:.leading)}
+                            .buttonStyle(.borderless).padding(16)
+                    }.frame(width:250).frame(maxHeight:.infinity)
+                        .background(Color(nsColor:.controlBackgroundColor))
+                    Divider()
+                    Group {
+                        if let selection { detail(selection) }
+                        else {
+                            VStack(spacing:12) {
+                                Image(systemName:"lock.shield").font(.system(size:44,weight:.light)).foregroundStyle(.secondary)
+                                Text("选择一项凭据").font(.title2.weight(.semibold))
+                                Text("仅在授权查看时解密，不进入普通知识库或 Agent 上下文。").font(.callout).foregroundStyle(.secondary)
+                            }.padding().frame(maxWidth:.infinity,maxHeight:.infinity)
+                        }
+                    }.frame(maxWidth:.infinity,maxHeight:.infinity)
                 }
             }
-        }.sheet(item:$editor) { request in
+        }.background(Color(nsColor:.windowBackgroundColor)).sheet(item:$editor) { request in
             CredentialEditor(request:request) { namespace,name,value,kind,expiry in
                 editor=nil;save(namespace:namespace,name:name,value:value,kind:kind,expected:request.item?.version ?? 0,expiry:expiry)
             }
@@ -71,7 +122,7 @@ struct OwnerView: View {
                 LabeledContent("当前版本",value:"\(item.version)")
                 LabeledContent("类型",value:item.kind)
                 LabeledContent("有效期",value:item.expires.map { Date(timeIntervalSince1970:TimeInterval($0)).formatted() } ?? "未设置")
-            }.padding(8) }
+            }.padding(8).frame(maxWidth:.infinity,alignment:.leading) }
             GroupBox("受保护的内容") { VStack(alignment:.leading,spacing:16) {
                 Text(disclosed ?? "••••••••••••••••").font(.system(.body,design:.monospaced)).textSelection(.disabled).frame(maxWidth:.infinity,alignment:.leading)
                 HStack { if item.kind != "binary" { Button(disclosed == nil ? "验证后查看":"隐藏") { if disclosed != nil {conceal()} else {reveal(item,copyOnly:false)} }.buttonStyle(.borderedProminent); Button("验证后复制") {reveal(item,copyOnly:true)}.buttonStyle(.bordered) };Button("更新凭据") {conceal();editor=VaultEditRequest(item:item)}.buttonStyle(.bordered);Spacer() }

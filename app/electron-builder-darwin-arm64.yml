@@ -50,6 +50,8 @@ mac:
       arch: "arm64"
 
 extraResources:
+  - from: "../agent-hub/macos-vault/dist/arm64/AgentHubOwnerVault.app"
+    to: "agent-hub/owner-vault/AgentHubOwnerVault.app"
   - from: "../agent-hub/secure-vault"
     to: "agent-hub/secure-vault"
     filter: ["agent_hub/**/*.py", "!**/__pycache__/**", "!**/*.pyc"]

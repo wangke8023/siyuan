@@ -120,6 +120,23 @@
     justify-content: flex-end;
   }
 
+  &__owner-actions {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+
+    > span {
+      color: var(--b3-theme-on-surface);
+      font-size: 13px;
+      overflow-wrap: anywhere;
+      margin-right: auto;
+    }
+
+    > span:empty {
+      display: none;
+    }
+  }
+
   &__metrics {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));

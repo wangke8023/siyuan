@@ -570,3 +570,35 @@ func TestAIMemoryOverviewValidatesPastSelection(t *testing.T) {
 		t.Fatal("unselected revoked source bypassed overview check")
 	}
 }
+
+func TestAIMemoryAgentPaginationSkipsOtherScopesAndCandidates(t *testing.T) {
+	setupAIMemoryTest(t)
+	ctx := context.Background()
+	// Candidate and private-project records must not starve one visible page.
+	for i := 0; i < 8; i++ {
+		state, scope := "active", "private-project"
+		if i%2 == 0 {
+			state, scope = "candidate", "workspace"
+		}
+		op := fmt.Sprintf("hidden-%d", i)
+		_, err := aiMemoryStore().Save(ctx, memory.Record{Kind: "fact", Subject: "fixture", Scope: scope, State: state, Content: "synthetic hidden", Sources: []memory.Source{{Kind: "user", ID: op, Revision: "one"}}}, "missing", op)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		op := fmt.Sprintf("visible-%d", i)
+		_, err := aiMemoryStore().Save(ctx, memory.Record{Kind: "fact", Subject: "fixture", Scope: "workspace", State: "active", Content: op, Sources: []memory.Source{{Kind: "user", ID: op, Revision: "one", Evidence: "private source evidence"}}}, "missing", op)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, err := ListAIMemoryForModel(ctx, apicontract.AIMemoryListRequest{Limit: 1})
+	if err != nil || len(first.Records) != 1 || !first.Incomplete || first.Records[0].Scope != "workspace" || first.Records[0].Sources[0].Evidence != "" {
+		t.Fatalf("unexpected first page: %v", err)
+	}
+	second, err := ListAIMemoryForModel(ctx, apicontract.AIMemoryListRequest{Offset: 1, Limit: 1})
+	if err != nil || len(second.Records) != 1 || second.Records[0].ID == first.Records[0].ID || second.Incomplete {
+		t.Fatalf("unexpected second page: %v", err)
+	}
+}

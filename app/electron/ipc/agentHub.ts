@@ -1,5 +1,6 @@
 // Agent Hub 只向已登记的本地内核页面返回保险库聚合计数；不提供任意命令、文件或凭据读取能力。
 import {execFile} from "node:child_process";
+import {realpath} from "node:fs/promises";
 import {homedir} from "node:os";
 import {resolve} from "node:path";
 import {APP_INDEX_PAGE, APP_PAGE, SETTINGS_PAGE, WINDOW_PAGE} from "../shared/pagePaths";
@@ -161,7 +162,67 @@ export const createAgentHubPairHandler = ({read = readLocalStatus, confirm = con
     };
 };
 
+// The helper is part of this app's signed distribution, not an arbitrary user
+// path, a URL, an external bundle-ID lookup, or a command supplied by a page.
+const openOwnerVaultAllowed = (context: GetContext): boolean =>
+    Object.keys(context.data).length === 1 && context.data.cmd === "agentHubOpenOwnerVault" && agentHubContextAllowed(context);
+
+const confirmOwnerVault = async (context: GetContext): Promise<boolean> => {
+    const {app, dialog} = await import("electron");
+    if (!openOwnerVaultAllowed(context)) return false;
+    const chinese = app.getLocale().startsWith("zh");
+    const choice = await dialog.showMessageBox(context.window!, {
+        type: "question", title: "Agent Hub",
+        message: chinese ? "打开独立的安全凭据库？" : "Open the separate secure credential vault?",
+        detail: chinese ? "凭据仅在独立原生应用中查看和更新，每次敏感操作需验证本机身份。" :
+            "Credentials can only be viewed and updated in the separate native app, with device-owner authentication for sensitive actions.",
+        buttons: chinese ? ["取消", "打开"] : ["Cancel", "Open"],
+        defaultId: 0, cancelId: 0, noLink: true,
+    });
+    return choice.response === 1;
+};
+
+const fixedLocalCommand = (command: string, args: string[]): Promise<boolean> => new Promise(done => {
+    execFile(command, args, {
+        cwd: "/", env: {HOME: homedir(), PATH: "/usr/bin:/bin:/usr/sbin:/sbin", LANG: "en_US.UTF-8"},
+        encoding: "utf8", timeout: 10000, maxBuffer: 8192, windowsHide: true,
+    }, error => done(!error));
+});
+
+const launchPinnedOwnerVault = async (stillAllowed: () => boolean): Promise<boolean> => {
+    if (process.platform !== "darwin" || paths.isDevEnv) return false;
+    const root = await realpath(process.resourcesPath);
+    const bundle = resolve(root, "agent-hub/owner-vault/AgentHubOwnerVault.app");
+    // Reject symlink substitution, including an intermediate path component.
+    if (await realpath(bundle) !== bundle ||
+        await realpath(resolve(bundle, "Contents/MacOS/AgentHubOwnerVault")) !== resolve(bundle, "Contents/MacOS/AgentHubOwnerVault")) return false;
+    if (!await fixedLocalCommand("/usr/bin/codesign", ["--verify", "--deep", "--strict",
+        '-R=identifier "org.siyuan.agenthub.ownervault"', bundle])) return false;
+    // Use the absolute app path and a fresh instance, never a bundle ID or
+    // renderer-controlled argument. The native helper reads its own local store.
+    return stillAllowed() && fixedLocalCommand("/usr/bin/open", ["-n", "-a", bundle]);
+};
+
+export const createAgentHubOwnerVaultHandler = ({confirm = confirmOwnerVault, launch = launchPinnedOwnerVault}: {
+    confirm?: (context: GetContext) => Promise<boolean>; launch?: (stillAllowed: () => boolean) => Promise<boolean>;
+} = {}): GetHandler => {
+    let busy = false;
+    return async context => {
+        if (busy || !openOwnerVaultAllowed(context)) return false;
+        busy = true;
+        try {
+            if (!await confirm(context) || !openOwnerVaultAllowed(context)) return false;
+            return await launch(() => openOwnerVaultAllowed(context)) && openOwnerVaultAllowed(context);
+        } catch {
+            return false;
+        } finally {
+            busy = false;
+        }
+    };
+};
+
 export const agentHubHandlers: Record<string, GetHandler> = {
     agentHubStatus: createAgentHubStatusHandler(),
     agentHubPairCode: createAgentHubPairHandler(),
+    agentHubOpenOwnerVault: createAgentHubOwnerVaultHandler(),
 };

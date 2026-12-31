@@ -2,11 +2,14 @@
 set -euo pipefail
 # Builds a separate, locally ad-hoc-signed candidate; no automatic install or launch.
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
-if [[ $# != 1 || $1 != /* || $1 != *.app || -e $1 ]]; then echo 'Usage: package-candidate.sh /absolute/new/AgentHubOwnerVault.app' >&2; exit 2; fi
+if [[ $# -lt 1 || $# -gt 2 || $1 != /* || $1 != *.app || -e $1 ]]; then echo 'Usage: package-candidate.sh /absolute/new/AgentHubOwnerVault.app [arm64|x86_64]' >&2; exit 2; fi
 out=$1
+arch=${2:-$(uname -m)}
+[[ "$arch" = arm64 || "$arch" = x86_64 ]] || exit 2
 cd "$root"
-swift build -c release -j 2 --product AgentHubOwnerVault
-binary=$(swift build -c release --show-bin-path)/AgentHubOwnerVault
+swift build -c release --arch "$arch" -j 2 --product AgentHubOwnerVault
+binary=$(swift build -c release --arch "$arch" --show-bin-path)/AgentHubOwnerVault
+/usr/bin/lipo -verify_arch "$arch" "$binary"
 stage=$(mktemp -d "$(dirname "$out")/.owner-vault-build.XXXXXX")
 trap 'test ! -d "$stage" || rmdir "$stage" 2>/dev/null || true' EXIT
 app="$stage/AgentHubOwnerVault.app"

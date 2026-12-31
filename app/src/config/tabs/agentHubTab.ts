@@ -61,6 +61,7 @@ export const genAgentHubHTML = (lang: ILanguages, memoryActive: boolean, semanti
             <div class="agent-hub__card-heading">${icon("iconLock")}<h3>${escapeHtml(lang.secrets)}</h3><span class="agent-hub__badge" data-agent-hub-status role="status" aria-live="polite">${escapeHtml(lang.loading)}</span></div>
             <div class="agent-hub__metrics">${metric("keyCount", lang.agentHubKeys)}${metric("versionCount", lang.version)}</div>
             <p class="agent-hub__note">${escapeHtml(lang.agentHubVaultIsolation)}</p>
+            <div class="agent-hub__actions agent-hub__owner-actions"><span data-agent-hub-owner-status role="status" aria-live="polite"></span><button type="button" class="b3-button b3-button--outline" data-agent-hub-action="owner-vault" disabled>${icon("iconKey")}${escapeHtml(lang.manage)}</button></div>
         </article>
         <article class="agent-hub__card agent-hub__card--wide">
             <div class="agent-hub__card-heading">${icon("iconCloud")}<h3>VaultFill</h3></div>
@@ -98,6 +99,15 @@ const requestPairCode = async (reuse: boolean): Promise<unknown> => {
     /// #endif
 };
 
+const requestOwnerVault = async (): Promise<boolean> => {
+    if (!isAvailableHost()) return false;
+    /// #if !BROWSER
+    return await ipcRenderer.invoke(Constants.SIYUAN_GET, {cmd: "agentHubOpenOwnerVault"}) === true;
+    /// #else
+    return false;
+    /// #endif
+};
+
 // 面板卸载或重建时，迟到的响应不得更新另一个工作区或旧 DOM。
 export const mountAgentHubTab = async (root: HTMLElement) => {
     const lang = window.siyuan.languages;
@@ -110,9 +120,13 @@ export const mountAgentHubTab = async (root: HTMLElement) => {
     const pairReuse = panel.querySelector<HTMLButtonElement>('[data-agent-hub-action="pair-reuse"]');
     const pairStatus = panel.querySelector<HTMLElement>("[data-agent-hub-pair-status]");
     let knownCounts: AgentHubCounts | null = null;
+    const ownerButton = panel.querySelector<HTMLButtonElement>('[data-agent-hub-action="owner-vault"]');
+    const ownerStatus = panel.querySelector<HTMLElement>("[data-agent-hub-owner-status]");
+    let ownerOpening = false;
     let pairing = false;
     let generation = 0;
     const updatePairButtons = () => {
+        ownerButton.disabled = ownerOpening || !knownCounts;
         pairNew.disabled = pairing || !knownCounts;
         pairReuse.disabled = pairing || !knownCounts || knownCounts.browserCollections !== 1;
     };
@@ -157,12 +171,30 @@ export const mountAgentHubTab = async (root: HTMLElement) => {
         updatePairButtons();
         if (copied) void load();
     };
+    const openOwner = async () => {
+        if (ownerOpening || !knownCounts) return;
+        ownerOpening = true;
+        ownerStatus.textContent = "";
+        updatePairButtons();
+        let opened = false;
+        try {
+            opened = await requestOwnerVault();
+        } catch {
+            // The native launcher handles errors; do not show process output.
+        } finally {
+            ownerOpening = false;
+        }
+        if (!panel.isConnected || !root.contains(panel)) return;
+        ownerStatus.textContent = opened ? "" : lang.agentHubUnavailable;
+        updatePairButtons();
+    };
     const openTab = (name: "ai" | "search") => {
         root.closest(".config__panel")?.querySelector<HTMLElement>(`.config__side [data-name="${name}"]`)?.click();
     };
     panel.addEventListener("click", event => {
         const action = (event.target as HTMLElement).closest<HTMLElement>("[data-agent-hub-action]")?.dataset.agentHubAction;
         if (action === "refresh") void load();
+        if (action === "owner-vault") void openOwner();
         if (action === "search") openTab("search");
         if (action === "pair-new") void pair(false);
         if (action === "pair-reuse") void pair(true);

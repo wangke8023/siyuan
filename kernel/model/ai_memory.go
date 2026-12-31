@@ -300,8 +300,8 @@ func BuildAIMemoryContext(ctx context.Context, task string, sourceIDs []string, 
 			scopes = append(scopes, id, bt.BoxID)
 		}
 	}
-	result, err := aiMemoryStore().Search(ctx, memory.SearchOptions{Terms: strings.Fields(task), Scopes: scopes, States: []string{"active"}, Limit: 50})
-	baseline, baseErr := aiMemoryStore().Search(ctx, memory.SearchOptions{Scopes: scopes, States: []string{"active"}, Limit: 50})
+	result, err := aiMemoryStore().Search(ctx, memory.SearchOptions{Terms: strings.Fields(task), Scopes: scopes, States: []string{"active"}, Ranked: true, Limit: 50})
+	baseline, baseErr := aiMemoryStore().Search(ctx, memory.SearchOptions{Scopes: scopes, States: []string{"active"}, Kinds: []string{"preference", "background"}, Ranked: true, Limit: 50})
 	if baseErr != nil {
 		return "", baseErr
 	}
@@ -317,7 +317,7 @@ func BuildAIMemoryContext(ctx context.Context, task string, sourceIDs []string, 
 	if err != nil {
 		return "", err
 	}
-	if len(result.Errors) > 0 {
+	if len(result.Errors) > 0 || len(baseline.Errors) > 0 {
 		return "", errors.New("some memory records could not be validated")
 	}
 	if budget <= 0 || budget > 12000 {
@@ -339,7 +339,8 @@ func BuildAIMemoryContext(ctx context.Context, task string, sourceIDs []string, 
 		}
 		text := fmt.Sprintf("[%s] %s: %s\n", e.Record.ID, e.Record.Subject, e.Record.Content)
 		if out.Len()+len(text) > budget {
-			break
+			// A single unusually long memory must not starve shorter relevant records.
+			continue
 		}
 		out.WriteString(text)
 		count++
@@ -1569,20 +1570,64 @@ func GetAIMemoryForModel(ctx context.Context, id string) (apicontract.AIMemoryGe
 }
 func ListAIMemoryForModel(ctx context.Context, q apicontract.AIMemoryListRequest) (apicontract.AIMemoryListData, error) {
 	ctx = newMemoryReadScope(ctx)
-	result, err := ListAIMemory(ctx, q)
-	if err != nil {
-		return result, err
+	ret := apicontract.AIMemoryListData{Records: []apicontract.AIMemoryRecord{}, Errors: []string{}, Tasks: []apicontract.AIMemoryTaskData{}}
+	if q.Offset < 0 {
+		return ret, memory.ErrInvalid
 	}
-	records := []apicontract.AIMemoryRecord{}
-	for _, r := range result.Records {
-		entry, readErr := GetAIMemoryForModel(ctx, r.ID)
-		if readErr == nil {
-			records = append(records, entry.Record)
+	if Conf == nil || util.IsDisabledFeature("ai") {
+		return ret, nil
+	}
+	cfg := Conf.LoadAI()
+	if cfg == nil || cfg.Memory == nil || !cfg.Memory.Enabled {
+		return ret, nil
+	}
+	scopes, _ := ctx.Value(memoryScopeContextKey{}).([]string)
+	if len(scopes) == 0 {
+		scopes = []string{"workspace"}
+	}
+	limit := q.Limit
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	// Scope and current validity are applied before pagination. Candidates and
+	// other project memories must never consume an Agent's visible page, nor
+	// produce an apparently empty result when relevant authorized records exist.
+	// Source access is re-checked at read time; never use administrator DTOs.
+	visible, rawOffset := 0, 0
+	const scanLimit = 2000
+	for rawOffset < scanLimit {
+		page, err := aiMemoryStore().Search(ctx, memory.SearchOptions{Terms: strings.Fields(q.Query), Scopes: scopes, States: []string{"active"}, Offset: rawOffset, Limit: memory.MaxResults})
+		if err != nil {
+			return ret, err
 		}
+		if len(page.Errors) > 0 && len(ret.Errors) == 0 {
+			ret.Incomplete = true
+			ret.Errors = append(ret.Errors, "some memory records could not be validated")
+		}
+		for _, candidate := range page.Entries {
+			entry, readErr := GetAIMemoryForModel(ctx, candidate.Record.ID)
+			if readErr != nil || entry.Revision != candidate.Revision {
+				continue
+			}
+			visible++
+			if visible <= q.Offset {
+				continue
+			}
+			if len(ret.Records) == limit {
+				ret.Incomplete = true
+				return ret, nil
+			}
+			ret.Records = append(ret.Records, entry.Record)
+		}
+		if !page.Incomplete || len(page.Entries) == 0 {
+			return ret, nil
+		}
+		rawOffset += len(page.Entries)
 	}
-	result.Records = records
-	result.Tasks = []apicontract.AIMemoryTaskData{}
-	return result, nil
+	// Bound scans to prevent a huge workspace or untrusted offset from
+	// exhausting the local agent; report an incomplete result, not false zero.
+	ret.Incomplete = true
+	return ret, nil
 }
 
 // 验证完整概览范围的来源权限；正文选择有界不代表只验证前一页。

@@ -1,6 +1,6 @@
 import * as assert from "node:assert/strict";
 import {test} from "node:test";
-import {agentHubStatusAllowed, createAgentHubPairHandler, createAgentHubStatusHandler, parseAgentHubPairResult, parseAgentHubStatus} from "./agentHub";
+import {agentHubStatusAllowed, createAgentHubOwnerVaultHandler, createAgentHubPairHandler, createAgentHubStatusHandler, parseAgentHubPairResult, parseAgentHubStatus} from "./agentHub";
 import type {GetHandler} from "./getContract";
 type GetContext = Parameters<GetHandler>[0];
 
@@ -129,4 +129,24 @@ test("pairing requires explicit native confirmation, refuses ambiguous reuse and
     resume(true);
     assert.deepEqual(await pending, noPair);
     assert.deepEqual(calls, [false, true]);
+});
+
+test("owner-vault native launcher requires a current local top-level context and confirmation", async () => {
+    let launched = 0;
+    let confirmed = 0;
+    const request = {...context(), data: {cmd: "agentHubOpenOwnerVault"}};
+    const handler = createAgentHubOwnerVaultHandler({confirm: async () => {confirmed++;return true;}, launch: async () => {launched++;return true;}});
+    assert.equal(await handler({...request, data: {...request.data, path: "/tmp/forbidden"}}), false);
+    assert.equal(await handler({...request, isMainFrame: false}), false);
+    assert.equal(await handler({...request, kernelTarget: {...request.kernelTarget!, mode: "remote"}}), false);
+    assert.equal(confirmed, 0);
+    assert.equal(await handler(request), true);
+    assert.equal(confirmed, 1);
+    assert.equal(launched, 1);
+    assert.equal(await createAgentHubOwnerVaultHandler({confirm: async () => false, launch: async () => {launched++;return true;}})(request), false);
+    assert.equal(launched, 1);
+    const changed = {...request};
+    assert.equal(await createAgentHubOwnerVaultHandler({confirm: async () => {changed.isMainFrame = false;return true;},
+        launch: async () => {launched++;return true;}})(changed), false);
+    assert.equal(launched, 1);
 });

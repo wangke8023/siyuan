@@ -2,3 +2,5 @@
 .swiftpm/
 *.sqlite*
 *.key
+
+dist/
