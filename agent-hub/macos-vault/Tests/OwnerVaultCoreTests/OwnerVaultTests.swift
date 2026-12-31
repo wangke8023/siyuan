@@ -43,4 +43,10 @@ final class OwnerVaultTests: XCTestCase {
             let p=Process();p.executableURL=python;p.arguments=["-B","-c","import sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); from secure_vault import AgentVault; v=AgentVault(Path(sys.argv[2])); assert v.get('secret://fixture/owner-test')==b'rotated-synthetic'; v.close()",source.path,vault.directory.path];p.standardOutput=FileHandle.nullDevice;p.standardError=FileHandle.nullDevice;try p.run();p.waitUntilExit();XCTAssertEqual(p.terminationStatus,0)
         }
     }
+    func testNewCredentialExpiryAndQuery() throws {
+        let (_,vault,_)=try makeFixture();let future=Int64(Date().timeIntervalSince1970)+3600
+        let item=try vault.saveAfterOwnerAuthentication(namespace:"fixture",name:"with-expiry",value:Data("{\"synthetic\":true}".utf8),kind:"json",expectedVersion:0,expires:future)
+        XCTAssertEqual(item.expires,future);XCTAssertEqual(try vault.list(query:"with-expiry"),[item]);XCTAssertEqual(try vault.readAfterOwnerAuthentication(item),Data("{\"synthetic\":true}".utf8))
+        XCTAssertThrowsError(try vault.saveAfterOwnerAuthentication(namespace:"fixture",name:"expired",value:Data("fixture".utf8),kind:"text",expectedVersion:0,expires:future-7200))
+    }
 }
