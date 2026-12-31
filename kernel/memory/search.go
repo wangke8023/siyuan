@@ -48,9 +48,11 @@ func (s *Store) search(ctx context.Context, root *os.Root, options SearchOptions
 		limit = MaxResults
 	}
 	offset := options.Offset
-	if offset < 0 {
+	if offset < 0 || (options.Ranked && offset > 1000) {
 		return ret, ErrInvalid
 	}
+	query := makeRelevanceQuery(options.Terms)
+	var ranked []relevanceEntry
 	d, e := rr.Open(".")
 	if e != nil {
 		return ret, e
@@ -111,6 +113,17 @@ func (s *Store) search(ctx context.Context, root *os.Root, options SearchOptions
 			if len(options.Scopes) > 0 && !contains(options.Scopes, r.Scope) {
 				continue
 			}
+			if len(options.Kinds) > 0 && !contains(options.Kinds, r.Kind) {
+				continue
+			}
+			if options.Ranked {
+				score, hit := query.score(r)
+				if hit {
+					matched++
+					ranked = keepRankedMemory(ranked, relevanceEntry{entry: entry, score: score}, offset+limit)
+				}
+				continue
+			}
 			text := strings.ToLower(r.Content + " " + r.Subject + " " + r.Kind + " " + r.Scope)
 			hit := len(options.Terms) == 0
 			for _, term := range options.Terms {
@@ -131,6 +144,12 @@ func (s *Store) search(ctx context.Context, root *os.Root, options SearchOptions
 				continue
 			}
 			ret.Entries = append(ret.Entries, entry)
+		}
+		if options.Ranked {
+			for _, item := range ranked[min(offset, len(ranked)):] {
+				ret.Entries = append(ret.Entries, item.entry)
+			}
+			ret.Incomplete = ret.Incomplete || matched > offset+limit
 		}
 		return ret, nil
 	}

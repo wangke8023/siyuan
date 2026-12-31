@@ -59,7 +59,7 @@ def canonical_login(value):
         seen.add(identity)
         try:
             parsed=urlsplit(uri)
-            if uri!=uri.strip() or any(ord(c)<32 or ord(c)==127 for c in uri) or parsed.scheme not in ('http','https') or not parsed.hostname or parsed.username is not None or parsed.password is not None or '#' in uri:fail('invalid_login')
+            if uri!=uri.strip() or any(ord(c)<=32 or ord(c)==127 for c in uri) or parsed.scheme not in ('http','https') or not parsed.hostname or parsed.username is not None or parsed.password is not None or '#' in uri:fail('invalid_login')
             # Accessing port checks invalid numeric ranges as well.
             _=parsed.port
         except ValueError:fail('invalid_login')

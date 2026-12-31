@@ -59,6 +59,8 @@ type Entry struct {
 }
 type SearchOptions struct {
 	Terms, Scopes, States   []string
+	Kinds                   []string
+	Ranked                  bool
 	Limit, Offset           int
 	IncludeInactiveValidity bool
 }
