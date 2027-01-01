@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Actual installed SiYuan kernel + synthetic independent workspace/vault. No live profile."""
+import hashlib,json,os,pathlib,secrets,socket,subprocess,sys,tempfile,time,urllib.request
+os.umask(0o077)
+from pathlib import Path
+SKILL=Path(__file__).resolve().parents[1]
+APP=Path('/Applications/SiYuan Agent Hub.app/Contents/Resources')
+RUNTIME=APP/'agent-hub/secure-vault/agent_hub'
+def main():
+ with tempfile.TemporaryDirectory(prefix='siyuan-agenthub-skill-e2e-') as tmp:
+  root=Path(tmp);root.chmod(0o700);(root/'workspace').mkdir();(root/'home').mkdir();profiles=root/'profiles';profiles.mkdir();code=root/'source';code.mkdir();(code/'main.py').write_text('print(1)\n')
+  subprocess.run(['git','init','-q',str(code)],check=True);subprocess.run(['git','-C',str(code),'add','main.py'],check=True);subprocess.run(['git','-C',str(code),'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture'],check=True)
+  s=socket.socket();s.bind(('127.0.0.1',0));port=s.getsockname()[1];s.close()
+  token=secrets.token_hex(24);endpoint='http://127.0.0.1:'+str(port)
+  with (root/'kernel.log').open('w') as log:
+   p=subprocess.Popen([str(APP/'kernel/SiYuan-Kernel'),'serve','--port',str(port),'--wd',str(APP),'--home-dir',str(root/'home'),'--workspace',str(root/'workspace'),'--lang','zh_CN'],stdout=log,stderr=subprocess.STDOUT)
+   try:
+    def api(route,v,auth=True):
+     headers={'Content-Type':'application/json'}
+     if auth:headers['Authorization']='Token '+token
+     req=urllib.request.Request(endpoint+route,json.dumps(v).encode(),headers,method='POST')
+     with urllib.request.urlopen(req,timeout=6) as r:d=json.load(r)
+     if d['code']!=0:raise RuntimeError('native rejected '+route)
+     return d['data']
+    for _ in range(80):
+     try:
+      if api('/api/system/bootProgress',{},False)['progress']>=100:break
+      time.sleep(.5)
+     except Exception:time.sleep(.5)
+    else:raise RuntimeError('boot failed')
+    api('/api/system/setAPIToken',{'token':token},False)
+    assert Path(api('/api/system/getWorkspaceInfo',{})['workspaceDir']).resolve()==(root/'workspace').resolve()
+    token_file=profiles/'test.token';token_file.write_text(token)
+    boxes=[api('/api/notebook/createNotebook',{'name':'Synthetic Skill Scope '+str(i)})['notebook']['id'] for i in range(4)]
+    cfg={'schema':1,'profile':'test','endpoint':endpoint,'workspace_dir':str(root/'workspace'),'token_file':str(token_file),'knowledge_notebook':boxes[0],'memory_inbox_notebook':boxes[1],'memory_scope':'project:synthetic','native_memory_enabled':True,'allow_confirmed_memory_writes':True,'project_root':str(code),'vault':{'authoritative':False}}
+    def config(x): (profiles/(x['profile']+'.json')).write_text(json.dumps(x))
+    time.sleep(4)
+    config(cfg);config({**cfg,'profile':'other','knowledge_notebook':boxes[2],'memory_inbox_notebook':boxes[3],'memory_scope':'project:other'})
+    def call(cmd,*args,obj=None,profile='test',ok=True):
+     r=subprocess.run([sys.executable,str(SKILL/'scripts/hub.py'),'--profile',profile,'--config-dir',str(profiles),cmd,*args],input=json.dumps(obj).encode() if obj is not None else None,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=40)
+     d=json.loads(r.stdout)
+     if (r.returncode==0)!=ok: raise AssertionError((cmd,r.returncode,d))
+     return d
+    def newid():return call('new-id')['operation_id']
+    assert call('doctor')['vault']=='pending_cutover'
+    port_file=root/'home'/'.config/siyuan/port.json'
+    dynamic={**cfg,'port_file':str(port_file.resolve()),'trusted_kernel':str(APP/'kernel/SiYuan-Kernel')}
+    config(dynamic);assert call('doctor')['knowledge'];config(cfg)
+    assert call('source-guard')['ok']
+    entry={'operation_id':newid(),'title':'synthetic structure','category':'project','content':'alpha structure proof','source':'synthetic local test','verification':'verified output','applicability':'current source version','source_dependencies':['main.py'],'tree_guard':True}
+    saved=call('knowledge-save',obj=entry)
+    assert saved['saved'];i=saved['id']
+    assert call('knowledge-read',i)['freshness']['status']=='current'
+    assert call('knowledge-save',obj=entry)['duplicate']
+    assert call('knowledge-save',obj={**entry,'content':'different'},ok=False)['error']=='operation_conflict'
+    assert call('knowledge-read',i,profile='other',ok=False)['error']=='block_scope_denied'
+    # Search can be asynchronous while native FTS indexes.
+    for _ in range(20):
+     if call('knowledge-search','alpha')['records']:break
+     time.sleep(.25)
+    else:raise AssertionError('search indexing unavailable')
+    print('PASS actual knowledge write/read/search/idempotency/conflict/cross-scope denial',flush=True)
+    candidate=call('memory-propose',obj={**entry,'operation_id':newid(),'category':'fact','title':'candidate only','content':'candidateword pending','source_dependencies':None,'tree_guard':False})
+    assert candidate['candidate'] and not call('recall','candidateword')['knowledge']['records']
+    m={'action':'remember','owner_confirmed':True,'operation_id':newid(),'subject':'alpha preference','kind':'preference','content':'alpha confirmed fact'}
+    assert call('memory-confirm',obj={**m,'owner_confirmed':False},ok=False)['error']=='explicit_owner_confirmation_required'
+    mem=call('memory-confirm',obj={**m,'candidate_id':candidate['id']})
+    assert mem['saved']
+    assert call('memory-confirm',obj=m)['duplicate']
+    assert not call('memory-inbox-search','candidateword')['records']
+    recall=call('recall','alpha');assert len(recall['memory']['records'])==1
+    assert not call('memory-search','alpha',profile='other')['records']
+    corrected=call('memory-confirm',obj={'action':'correct','owner_confirmed':True,'operation_id':newid(),'id':mem['id'],'revision':mem['revision'],'content':'alpha corrected fact'})
+    assert corrected['saved']
+    assert call('memory-confirm',obj={'action':'disable','owner_confirmed':True,'operation_id':newid(),'id':mem['id'],'revision':mem['revision']},ok=False)['error']=='memory_scope_or_revision_conflict'
+    assert call('memory-confirm',obj={'action':'forget','owner_confirmed':True,'operation_id':newid(),'id':mem['id'],'revision':corrected['revision']})['saved']
+    assert not call('memory-search','alpha')['records']
+    print('PASS native candidate isolation, owner confirmation, duplicate, scoped recall, correction, stale revision, withdrawal',flush=True)
+    (code/'main.py').write_text('print(2)\n')
+    stale=call('knowledge-read',i);assert stale['freshness']['status']=='stale' and stale['text_withheld'] and 'text' not in stale
+    assert any(x.get('text_withheld') for x in call('knowledge-search','alpha')['records'])
+    results=call('reconcile')
+    assert any(x['id']==i for x in results['records'])
+    assert call('knowledge-save',obj=entry,ok=False)['error']=='old_operation_stale_create_verified_revision'
+    revised=call('knowledge-save',obj={**entry,'operation_id':newid(),'content':'alpha updated structure proof','supersedes':i})
+    assert call('knowledge-read',revised['id'])['freshness']['status']=='current'
+    assert call('knowledge-read',i)['freshness']['status']=='superseded'
+    assert not any(x['id']==i for x in call('reconcile')['records'])
+    (code/'extra.py').write_text('pass\n')
+    assert call('knowledge-read',revised['id'])['freshness']['status']=='stale'
+    assert call('source-guard',ok=False)['records']
+    pending=call('task-finish',obj={'knowledge':[],'memory_candidates':[]});assert not pending['complete'] and pending['maintenance']['records']
+    fresh=call('task-finish',obj={'knowledge':[{**entry,'operation_id':newid(),'content':'alpha structure with extra.py','source_dependencies':['main.py','extra.py'],'supersedes':revised['id']}],'memory_candidates':[]});assert fresh['saved'][0]['saved'] and fresh['complete']
+    assert call('source-guard')['ok']
+    subprocess.run(['git','-C',str(code),'add','main.py','extra.py'],check=True)
+    subprocess.run(['git','-C',str(code),'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','same verified bytes'],check=True)
+    assert call('source-guard')['ok']
+    legacy_id=newid()
+    api('/api/filetree/createDocByParent',{'notebook':boxes[0],'parentID':None,'id':legacy_id,'title':{'format':'plain','text':'Legacy documentation'},'markdown':'old unbound project notes'})
+    assert call('knowledge-read',legacy_id)['text_withheld']
+    assert any(x['id']==legacy_id for x in call('source-guard',ok=False)['records'])
+    adopted=call('knowledge-save',obj={**entry,'operation_id':newid(),'content':'legacy docs checked against source','source_dependencies':['main.py','extra.py'],'supersedes':legacy_id})
+    assert adopted['saved'] and call('source-guard')['ok']
+    print('PASS live source edit and new-file layout invalidation, withheld stale knowledge, reconcile, new verified revision',flush=True)
+    assert call('knowledge-save',obj={**entry,'operation_id':newid(),'content':'api_key=sk-synthetic-secret-dont-store'},ok=False)['error']=='possible_secret_refused'
+    assert call('knowledge-save',obj={**entry,'operation_id':newid(),'source_dependencies':['../private']},ok=False)['error']=='source_path_denied'
+    assert call('secret-describe','secret://scope/key',ok=False)['error']=='vault_pending_cutover'
+    # Real isolated encrypted vault and grant manager (no original store).
+    sys.path.insert(0,str(RUNTIME));from secure_vault import AgentVault
+    from grants import GrantManager
+    state=root/'vault';v=AgentVault(state,create=True);v.close()
+    cfg['vault']={'authoritative':True,'runtime':str(RUNTIME),'state':str(state),'namespaces':['scope'],'operations':{}};config(cfg)
+    secret=secrets.token_hex(32);source=root/'secret-input';source.write_text(secret)
+    stored=call('secret-put','secret://scope/key','--file',str(source));assert stored['version']==1 and secret not in json.dumps(stored)
+    assert call('secret-describe','secret://scope/key')['version']==1
+    assert call('secret-describe','secret://other/key',ok=False)['error']=='credential_scope_denied'
+    exe=root/'check-secret';src=root/'check.c';src.write_text('#include <stdlib.h>\n#include <string.h>\n#include <stdio.h>\nint main(){char *v=getenv("TEST_SECRET");if(!v||strlen(v)!=64)return 2;puts(v);return 0;}')
+    subprocess.run(['/usr/bin/clang',str(src),'-o',str(exe)],check=True);exe.chmod(0o700)
+    v=AgentVault(state);gm=GrantManager(v);ticket=gm.issue(agent='test',operation='probe',ref='secret://scope/key',executable=str(exe),arguments=[],environment_key='TEST_SECRET',expires_at=int(time.time())+120,max_uses=1);v.close()
+    tf=profiles/'probe-ticket.json';tf.write_text(json.dumps(ticket));cfg['vault']['operations']['probe']=str(tf);config(cfg)
+    execution=call('secret-run','probe');assert execution['ok'] and secret not in json.dumps(execution)
+    assert not call('secret-run','probe',ok=False)['ok']
+    assert call('secret-put','secret://scope/key','--file',str(source),'--expect-version','1')['version']==2
+    binary=root/'binary';binary.write_bytes(b'\x00synthetic-key\xff')
+    assert call('secret-put','secret://scope/binary','--file',str(binary),'--kind','binary')['version']==1
+    csrc=root/'multi.c';csrc.write_text('#include <stdlib.h>\n#include <string.h>\n#include <stdio.h>\nint main(){char *v=getenv("TEST_SECRET");char *p=getenv("KEY_FILE");char buf[512];if(!v||strlen(v)!=64||!p)return 2;FILE *f=fopen(p,"rb");if(!f||fgetc(f)!=0)return 3;fclose(f);if(!fgets(buf,sizeof(buf),stdin)||!strstr(buf,"ACCESS"))return 4;puts(v);puts(buf);return 0;}')
+    exe2=root/'check-multi';subprocess.run(['/usr/bin/clang',str(csrc),'-o',str(exe2)],check=True);exe2.chmod(0o700)
+    sys.path.insert(0,str(SKILL/'scripts'));from operations import MultiGrant
+    v=AgentVault(state);multi=MultiGrant(v,['scope']);ticket2=multi.issue(agent='test',operation='multi',executable=str(exe2),arguments=[],bindings=[{'mode':'env','name':'TEST_SECRET','ref':'secret://scope/key'},{'mode':'file','name':'KEY_FILE','ref':'secret://scope/binary'},{'mode':'stdin-json','name':'ACCESS','ref':'secret://scope/key'}],expires=int(time.time())+120,max_uses=2);v.close()
+    tf2=profiles/'multi-ticket.json';tf2.write_text(json.dumps(ticket2));cfg['vault']['operations']['multi']=str(tf2);config(cfg)
+    assert call('secret-run','multi')['ok']
+    assert not list(state.glob('skill-grant-*'))
+    assert call('secret-put','secret://scope/key','--file',str(source),'--expect-version','2')['version']==3
+    assert not call('secret-run','multi',ok=False)['ok']
+    assert secret.encode() not in (state/'vault.sqlite3').read_bytes()
+    print('PASS actual encrypted store, metadata-only, namespaces, single/multi-credential grants (env, binary file, stdin JSON), suppressed output, cleanup and rotation',flush=True)
+    print('PASS all groups (synthetic user data only)',flush=True)
+   finally:
+    p.terminate()
+    try:p.wait(12)
+    except subprocess.TimeoutExpired:p.kill();p.wait()
+if __name__=='__main__':main()
