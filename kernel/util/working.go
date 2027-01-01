@@ -117,7 +117,9 @@ func BootWithFlags(workspacePath, wdPath, port, readOnly, accessAuthCode, lang, 
 	// Fallback to env vars if commandline args are not set
 	// valid only for CLI args that default to "", as the
 	// others have explicit (sane) defaults
-	workspacePath = *coalesceToEnvVar(&workspacePath, "SIYUAN_WORKSPACE_PATH")
+	if !IsAgentHubDistribution() {
+		workspacePath = *coalesceToEnvVar(&workspacePath, "SIYUAN_WORKSPACE_PATH")
+	}
 	accessAuthCode = *coalesceToEnvVar(&accessAuthCode, "SIYUAN_ACCESS_AUTH_CODE")
 	lang = *coalesceToEnvVar(&lang, "SIYUAN_LANG")
 
@@ -308,9 +310,29 @@ var (
 	UIProcessIDs = sync.Map{} // UI 进程 ID
 )
 
+// AgentHubDistribution 由独立分发构建通过 -ldflags -X 固定，普通思源构建不受影响。
+var AgentHubDistribution = "0"
+
+func IsAgentHubDistribution() bool { return AgentHubDistribution == "1" }
+
 // SetHomeDir 设置用户配置基路径，配置仍保存在其 .config/siyuan 子目录中。
 // 空参数保留默认目录；显式路径必须能创建配置目录，失败时不回退到系统用户主目录。
 func SetHomeDir(homeDir string) error {
+	if homeDir == "" && IsAgentHubDistribution() {
+		homeDir = filepath.Join(systemHomeDir, ".siyuan-agent-hub", "KernelHome")
+		if runtime.GOOS == "darwin" {
+			homeDir = filepath.Join(systemHomeDir, "Library", "Application Support", "SiYuan-AgentHub", "KernelHome")
+		}
+		if err := os.MkdirAll(homeDir, 0700); err != nil {
+			return err
+		}
+		for _, dir := range []string{filepath.Dir(homeDir), homeDir} {
+			st, err := os.Lstat(dir)
+			if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 || st.Mode().Perm() != 0700 {
+				return fmt.Errorf("Agent Hub home must be an owner-only directory")
+			}
+		}
+	}
 	if homeDir == "" {
 		return nil
 	}

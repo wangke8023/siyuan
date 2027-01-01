@@ -24,6 +24,7 @@ test("connection switch drops builtin arguments except the language", () => {
     assert.equal(isDroppedOnConnectionSwitch("siyuan://blocks/20261025000000-abcdefg"), true);
     assert.equal(isDroppedOnConnectionSwitch("--no-proxy-server"), true);
     assert.equal(isDroppedOnConnectionSwitch("--lang=en"), false);
+    assert.equal(isDroppedOnConnectionSwitch("--agent-hub-isolated-root=/tmp/fixture"), false);
     assert.equal(isDroppedOnConnectionSwitch("--lang"), false);
     assert.equal(isDroppedOnConnectionSwitch("--foo=bar"), false);
 });

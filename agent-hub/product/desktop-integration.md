@@ -38,3 +38,11 @@ pnpm run build:app
 真实 Electron 隐藏窗口测试使用一次性本机回环服务器、独立用户数据/会话目录、合成状态与假确认/配对执行器；校验实际 IPC、配对选择和失效回退、接入边界、原生知识/记忆快捷入口、明暗主题、900px/440px 布局与状态徽章文本对比。可选 `SIYUAN_AGENT_HUB_QA_OUTPUT` 保存合成截图。测试绝不调用真实保险库或修改实际剪贴板，也不登录或接触真实浏览器密码数据。
 
 本阶段构建与上述隔离 Electron 验收不等于完整原生思源内核/桌面安装包已签名发布，也不等于已经建立真实 VaultFill 配对或完成双向同步。正式安装和实际浏览器解锁/配对是后续独立验收点。
+
+## 独立 macOS 本机发行候选
+
+独立桌面产品名为 `SiYuan Agent Hub`，bundle ID 为 `org.siyuan.agenthub.desktop`。默认笔记内核 home 和 Electron 单实例数据均保存在 `~/Library/Application Support/SiYuan-AgentHub/`，首次启动和后续显式工作空间选择互相隔离；不读取上游工作空间环境变量，不注册上游 `siyuan://` 操作系统协议。使用 `-ldflags='-s -w -X github.com/siyuan-note/siyuan/kernel/util.AgentHubDistribution=1'` 编译独立 arm64 内核，阻止上游自动升级及接管旧应用。独立发行包只能通过经用户验收的专用升级包替换。真实保险库不进入 `.app`。
+
+本机候选由 `package-local-macos.py` 从已经完成全部前端构建、官方 OCR 资源校验的隔离 checkout、标记过的内核和已签名的原生 OwnerVault helper 组装。脚本携带固定依赖、许可证、内置资源及 pandoc，拒绝路径逃逸、缺少构建或未校验资源，不覆盖现有应用或安装目录。macOS ad-hoc 签名仅用于本机候选完整性核验，不等同 Developer ID、公证或对其他人的可信分发；Quick Look 文件关联不在本机独立发行候选中注册，以免争用上游文件处理器。
+
+完整候选的隔离验收由本机启动参数 `--agent-hub-isolated-root=<private-system-temp-directory>` 显式开启，仅接受系统临时目录中当前用户独占的 `siyuan-agenthub-qa-` 目录；该模式禁止调用真实保险库、配对码和原生 OwnerVault 启动 IPC，使用单独的内核 home 与 Electron profile。正常候选的凭据入口只从签名父包内固定 helper 路径启动，先校验父 bundle 与 helper 的完整性及各自 identifier，再由用户确认并验证本机身份，绝不使用渲染层传入的路径或任意命令。

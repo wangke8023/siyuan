@@ -1,6 +1,7 @@
 import * as assert from "node:assert/strict";
 import {test} from "node:test";
 import {agentHubStatusAllowed, createAgentHubOwnerVaultHandler, createAgentHubPairHandler, createAgentHubStatusHandler, parseAgentHubPairResult, parseAgentHubStatus} from "./agentHub";
+import {paths} from "../shared/runtime";
 import type {GetHandler} from "./getContract";
 type GetContext = Parameters<GetHandler>[0];
 
@@ -149,4 +150,20 @@ test("owner-vault native launcher requires a current local top-level context and
     assert.equal(await createAgentHubOwnerVaultHandler({confirm: async () => {changed.isMainFrame = false;return true;},
         launch: async () => {launched++;return true;}})(changed), false);
     assert.equal(launched, 1);
+});
+
+// 独立验收实例绝不接触默认真实保险库，即使请求来自本地已登记页面。
+test("isolated packaged profile rejects real vault IPC before reading or confirming", async () => {
+    const previous = paths.agentHubIsolated;
+    paths.agentHubIsolated = true;
+    let reads = 0;
+    let confirms = 0;
+    try {
+        const handler = createAgentHubStatusHandler(async () => { reads++; return counts; });
+        assert.deepEqual(await handler(context()), unavailable);
+        assert.equal(await createAgentHubOwnerVaultHandler({confirm: async () => { confirms++; return true; }})(
+            {...context(), data: {cmd: "agentHubOpenOwnerVault"}}), false);
+        assert.equal(reads, 0);
+        assert.equal(confirms, 0);
+    } finally { paths.agentHubIsolated = previous; }
 });

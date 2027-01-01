@@ -68,7 +68,7 @@ var rootCmd = &cobra.Command{
 		}
 
 		// 设置工作空间路径
-		if workspacePath == "" {
+		if workspacePath == "" && !util.IsAgentHubDistribution() {
 			workspacePath = os.Getenv("SIYUAN_WORKSPACE_PATH")
 		}
 		if workspacePath == "" {

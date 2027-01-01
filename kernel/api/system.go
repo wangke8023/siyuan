@@ -433,6 +433,13 @@ var checkUpdate = contractHandler(apicontract.SystemCheckUpdate, func(c *gin.Con
 	ret = apicontract.Success(apicontract.Null{})
 
 	showMsg := request.ShowMsg
+	if util.IsAgentHubDistribution() && showMsg {
+		message := "Agent Hub updates use its own verified distribution package."
+		if strings.HasPrefix(util.Lang, "zh") {
+			message = "Agent Hub 独立发行版请使用经过验收的专用升级包。"
+		}
+		return apicontract.Failure[apicontract.Null](-1, message)
+	}
 	model.CheckUpdate(showMsg)
 	return
 })

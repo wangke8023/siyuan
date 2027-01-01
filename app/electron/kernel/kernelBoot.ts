@@ -555,6 +555,7 @@ const createKernelBoot = ({
             run: {exited: false, started: false},
         };
         const cmds: string[] = ["serve", "--port", kernelPort.toString(), "--wd", paths.appDir, "--attach-ui"];
+        if (paths.agentHubHomeDir) cmds.push("--home-dir", paths.agentHubHomeDir);
         if (!startup.ownsKernel || (paths.isDevEnv && request.safeMode)) {
             cmds.push("--mode", "dev");
         }

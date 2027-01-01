@@ -2,7 +2,7 @@
 // 启动开关与连接切换共用这一份名单，新增内置参数只改这里。
 const BUILTIN_ARG_NAMES = [
     "--workspace", "--openAsHidden", "--port", "--safe-mode", "--lang",
-    "--connection-session", "--remote", "--trust-remote-extensions", "--trust-remote-js-embeds", "--trust-remote-app-links", "--markdown",
+    "--agent-hub-isolated-root", "--connection-session", "--remote", "--trust-remote-extensions", "--trust-remote-js-embeds", "--trust-remote-app-links", "--markdown",
 ];
 
 // 内置参数可以写成裸名（--openAsHidden）或 name=value，比较时只看等号前的名字。
@@ -22,7 +22,7 @@ const isBuiltinArg = (arg: string): boolean => isDeepLink(arg) || BUILTIN_ARG_NA
 const RECOMPUTED_ON_SWITCH = new Set(["--lang"]);
 
 // 独立 Markdown 的文件请求与连接无关，切换连接后重启仍应重新打开这些文件。
-const PRESERVED_ON_SWITCH = new Set(["--markdown"]);
+const PRESERVED_ON_SWITCH = new Set(["--markdown", "--agent-hub-isolated-root"]);
 
 // 不在内置名单里、但切换连接时必须丢弃：系统代理由启动开关按当前内核模式重新决定。
 const RESET_ON_SWITCH = new Set(["--no-proxy-server"]);

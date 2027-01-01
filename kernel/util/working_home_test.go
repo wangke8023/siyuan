@@ -344,3 +344,24 @@ func TestIsSensitivePathHomeDirOverrideHomeAlias(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentHubBrandedHomeIsNotUpstream(t *testing.T) {
+	oldHome, oldSystemHome, oldOverride, oldBuild := HomeDir, systemHomeDir, homeDirOverridden, AgentHubDistribution
+	t.Cleanup(func() {
+		HomeDir, systemHomeDir, homeDirOverridden, AgentHubDistribution = oldHome, oldSystemHome, oldOverride, oldBuild
+	})
+	systemHomeDir = t.TempDir()
+	AgentHubDistribution = "1"
+	if err := SetHomeDir(""); err != nil {
+		t.Fatal(err)
+	}
+	if HomeDir == systemHomeDir || !homeDirOverridden {
+		t.Fatal("branded home reused upstream")
+	}
+	if _, err := os.Stat(filepath.Join(systemHomeDir, ".config", "siyuan")); !os.IsNotExist(err) {
+		t.Fatal("upstream configuration touched")
+	}
+	if st, err := os.Stat(HomeDir); err != nil || st.Mode().Perm() != 0700 {
+		t.Fatal("branded home is not private")
+	}
+}

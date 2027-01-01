@@ -290,7 +290,7 @@ func getAnnouncements() (ret []*Announcement) {
 }
 
 func CheckUpdate(showMsg bool) {
-	if !showMsg {
+	if util.IsAgentHubDistribution() || !showMsg {
 		return
 	}
 
@@ -334,6 +334,9 @@ func isVersionUpToDate(releaseVer string) bool {
 var skipInstallPkgPlatformCached = -1
 
 func skipNewVerInstallPkg() bool {
+	if util.IsAgentHubDistribution() {
+		return true
+	}
 	confSystemSnapshot := Conf.LoadSystem()
 
 	if skipInstallPkgPlatformCached == -1 {

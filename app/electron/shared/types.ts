@@ -92,6 +92,9 @@ export type KernelExitRequest = (port: string | number, options: KernelExitOptio
 export type RuntimePaths = {
     appDir: string;
     appVer: string;
+    agentHubHomeDir?: string;
+    agentHubUserDataDir?: string;
+    agentHubIsolated?: boolean;
     confDir: string;
     windowStatePath: string;
     linuxInputMethodSettingPath: string;

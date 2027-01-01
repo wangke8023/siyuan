@@ -7,6 +7,9 @@ import type {RuntimePaths, RuntimeState, SystemShutdownPhase} from "./types";
 const paths: RuntimePaths = {
     appDir: "",
     appVer: "",
+    agentHubHomeDir: undefined,
+    agentHubUserDataDir: undefined,
+    agentHubIsolated: undefined,
     confDir: "",
     windowStatePath: "",
     linuxInputMethodSettingPath: "",

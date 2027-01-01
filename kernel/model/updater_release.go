@@ -72,6 +72,9 @@ var (
 )
 
 func getUpdateRelease(force bool) (*updateRelease, error) {
+	if util.IsAgentHubDistribution() {
+		return nil, errors.New("Agent Hub distribution requires its own verified update package")
+	}
 	channel := Conf.System.Load().UpdateChannel
 	var release *updateRelease
 	var err error

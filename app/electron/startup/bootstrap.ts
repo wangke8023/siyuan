@@ -1,6 +1,8 @@
 // 桌面端启动流程：先定启动条件，再装配能力，最后在 app 就绪后开窗。
 import * as fs from "node:fs";
 import * as path from "node:path";
+import {tmpdir} from "node:os";
+import {resolveAgentHubDistribution} from "../shared/agentHubDistribution";
 import {app, dialog, session} from "electron";
 // @electron/remote 由 Electron 主进程注入，模块本身只有命名空间导出。
 import * as remote from "@electron/remote/main";
@@ -86,7 +88,7 @@ const bootstrap = (): void => {
     }
 
     // 协议注册与 Chromium 开关决定后续所有窗口，必须在建窗之前完成。
-    registerProtocolClient({
+    if (!paths.agentHubHomeDir) registerProtocolClient({
         isDevEnv: paths.isDevEnv, defaultApp: !!process.defaultApp, argv: launchArguments,
     });
     // 独立 Markdown 入口由同一份启动参数判定，判定结果决定是否读取工作空间记录与崩溃信息。
@@ -129,9 +131,19 @@ const bootstrap = (): void => {
 
 // 全部路径与日志实例一次性写入 runtime；之后的调用方从 paths 读取。
 const installRuntime = (): void => {
-    const confDir = path.join(app.getPath("home"), ".config", "siyuan");
+    const distribution = resolveAgentHubDistribution(app.getName(), app.isPackaged, app.getPath("appData"), process.argv, tmpdir());
+    if (distribution) {
+        // 不继承上游实例的隐式工作空间和开发模式；显式目录选择仍由用户控制。
+        delete process.env.SIYUAN_WORKSPACE_PATH;
+        delete process.env.NODE_ENV;
+    }
+    const confDir = path.join(distribution?.homeDir || app.getPath("home"), ".config", "siyuan");
+    // Independent first launch must create its private config directory before writing startup logs.
+    if (distribution) fs.mkdirSync(confDir, {recursive: true, mode: 0o700});
     configureRuntime({
         appDir: path.dirname(app.getAppPath()), appVer: app.getVersion(), confDir,
+        agentHubHomeDir: distribution?.homeDir, agentHubUserDataDir: distribution?.userDataDir,
+        agentHubIsolated: distribution?.isolated,
         windowStatePath: path.join(confDir, "windowState.json"),
         linuxInputMethodSettingPath: path.join(confDir, "linux-input-method.json"),
         accessibilitySettingPath: path.join(confDir, "accessibility.json"),
@@ -167,9 +179,10 @@ const resolveRemoteKernel = (launchArguments: string[]): {
 
 const initializeProcessIdentity = (): void => {
     remote.initialize();
+    if (paths.agentHubIsolated && process.platform === "darwin") app.setActivationPolicy("prohibited");
     // userData 使用独立的 SiYuan-Electron 目录；getPath("userData") 会先创建空的 SiYuan 目录，因此从 appData 推算
     // https://github.com/siyuan-note/siyuan/issues/3349
-    app.setPath("userData", path.join(app.getPath("appData"), app.getName() + "-Electron"));
+    app.setPath("userData", paths.agentHubUserDataDir || path.join(app.getPath("appData"), app.getName() + "-Electron"));
     if (process.platform === "win32") {
         // Windows 需要设置 AppUserModelId 才能正确显示应用名称和应用图标 https://github.com/siyuan-note/siyuan/issues/17022
         app.setAppUserModelId("org.b3log.siyuan");

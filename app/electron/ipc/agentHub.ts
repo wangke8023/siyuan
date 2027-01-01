@@ -5,6 +5,7 @@ import {homedir} from "node:os";
 import {resolve} from "node:path";
 import {APP_INDEX_PAGE, APP_PAGE, SETTINGS_PAGE, WINDOW_PAGE} from "../shared/pagePaths";
 import {paths} from "../shared/runtime";
+import {AGENT_HUB_BUNDLE_ID} from "../shared/agentHubDistribution";
 import type {GetHandler} from "./getContract";
 type GetContext = Parameters<GetHandler>[0];
 
@@ -40,7 +41,7 @@ export const parseAgentHubStatus = (text: string): AgentHubStatus => {
 };
 
 const agentHubContextAllowed = ({isMainFrame, initialized, kernelTarget, event, window}: GetContext): boolean => {
-    if (!isMainFrame || !window || window.isDestroyed() || !kernelTarget || kernelTarget.mode !== "local") return false;
+    if (paths.agentHubIsolated || !isMainFrame || !window || window.isDestroyed() || !kernelTarget || kernelTarget.mode !== "local") return false;
     try {
         const url = new URL(event.sender.getURL());
         if (url.origin !== kernelTarget.origin || !["http:", "https:"].includes(url.protocol) ||
@@ -190,8 +191,12 @@ const fixedLocalCommand = (command: string, args: string[]): Promise<boolean> =>
 });
 
 const launchPinnedOwnerVault = async (stillAllowed: () => boolean): Promise<boolean> => {
-    if (process.platform !== "darwin" || paths.isDevEnv) return false;
+    if (process.platform !== "darwin" || paths.isDevEnv || !paths.agentHubHomeDir || paths.agentHubIsolated) return false;
     const root = await realpath(process.resourcesPath);
+    // 子包是父包签名封装的资源；单独检查子包 identifier 不足以防止被替换。
+    const parentBundle = resolve(root, "../..");
+    if (!await fixedLocalCommand("/usr/bin/codesign", ["--verify", "--deep", "--strict",
+        `-R=identifier "${AGENT_HUB_BUNDLE_ID}"`, parentBundle])) return false;
     const bundle = resolve(root, "agent-hub/owner-vault/AgentHubOwnerVault.app");
     // Reject symlink substitution, including an intermediate path component.
     if (await realpath(bundle) !== bundle ||

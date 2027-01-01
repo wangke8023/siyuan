@@ -117,7 +117,7 @@ const createMarkdownEditors = (): void => {
     const {app, BrowserWindow, ipcMain, dialog, shell, protocol, nativeTheme} = electron;
     const systemFonts = createMarkdownSystemFonts(nodePath.join(paths.appDir, "kernel", process.platform === "win32" ? "SiYuan-Kernel.exe" : "SiYuan-Kernel"));
     app.once("will-quit", () => systemFonts.dispose());
-    const quickLookFonts = process.platform === "darwin" && app.isPackaged ? createQuickLookFontSync(
+    const quickLookFonts = process.platform === "darwin" && app.isPackaged && !paths.agentHubHomeDir ? createQuickLookFontSync(
         nodePath.join(paths.confDir, "markdown"),
         (publication, signal) => publishQuickLookFonts(nodePath.join(nodePath.dirname(app.getPath("exe")), "SiYuanQuickLookFonts"), publication, signal),
         error => writeLog("synchronize Quick Look fonts failed: " + errorMessage(error))) : undefined;

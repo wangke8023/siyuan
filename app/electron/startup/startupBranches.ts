@@ -110,7 +110,7 @@ const showStartupWindow = ({html, query = {}, widthRatio, heightRatio}: {
     window.loadFile(path.join(paths.assetsDir, html), {
         query: {
             lang: resolveAppLanguage(electron.app.getPreferredSystemLanguages()),
-            home: electron.app.getPath("home"),
+            home: paths.agentHubHomeDir || electron.app.getPath("home"),
             v: paths.appVer,
             icon: appIconPath(),
             ...query,

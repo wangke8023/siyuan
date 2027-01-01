@@ -210,6 +210,10 @@ const coordinateUpdateInstall = async (request: UpdateRequest): Promise<void> =>
 };
 
 const beginUpdateInstall = (event: IpcMainInvokeEvent, data: UpdateInstallRequest): boolean => {
+    if (paths.agentHubHomeDir) {
+        writeLog("Agent Hub distribution requires its own verified update package");
+        return false;
+    }
     if (state.exit.updateInstall) {
         writeLog("ignored duplicate update install request");
         return true;
