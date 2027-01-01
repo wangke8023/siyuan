@@ -157,13 +157,18 @@ class Hub:
   if not isinstance(d,dict) or d.get('id')!=i or not isinstance(d.get('kramdown'),str):fail('block_integrity_failed')
   return d['kramdown']
  def source_snapshot(self, paths, tree_guard=False):
+  if getattr(self,'index_view',None) is not None:
+   from git_index import IndexErrorState
+   try:return self.index_view.snapshot(paths,tree_guard,self.profile)
+   except IndexErrorState as e:fail(str(e))
   if self.root is None:fail('source_root_not_authorized')
   if type(tree_guard) is not bool or not isinstance(paths,list) or not 1<=len(paths)<=64 or len(set(paths))!=len(paths):fail('invalid_source_dependencies')
   hashes={};remaining=32*LIMIT
   for rel in sorted(paths):
    if not isinstance(rel,str) or len(rel)>512:fail('invalid_source_dependency')
    rp=Path(rel)
-   if rp.is_absolute() or '..' in rp.parts or not rp.parts or any(x.lower() in {'.git','.env','.ssh','.aws','node_modules','target','dist','build','__pycache__'} or x.lower().startswith(('.env.','id_rsa','id_ed25519')) or x.lower().endswith(('.pem','.key','.p12','.pfx','.kdbx','.sqlite','.sqlite3')) for x in rp.parts):fail('source_path_denied')
+   from git_index import denied
+   if denied(rel):fail('source_path_denied')
    path=self.root/rp
    try:
     if path.resolve(strict=True)!=path or not path.is_file():fail('source_path_denied')
@@ -185,11 +190,17 @@ class Hub:
    p=subprocess.run(['git','-C',str(self.root),*args],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=8,check=True)
    if len(p.stdout)>4*LIMIT:fail('source_tree_budget_exceeded')
    return p.stdout
-  try:
-   commit=git('rev-parse','HEAD').decode().strip()
-   if not re.fullmatch('[a-f0-9]{40,64}',commit):fail('source_git_revision_invalid')
-   if tree_guard:all_paths=sorted(set(os.fsdecode(x) for x in git('ls-files','-c','-o','--exclude-standard','-z').split(b'\0') if x))
-  except (OSError,subprocess.SubprocessError):
+  from git_index import inside,IndexErrorState
+  try:is_git=inside(self.root)
+  except IndexErrorState as e:fail(str(e))
+  if is_git:
+   try:
+    try:commit=git('rev-parse','HEAD').decode().strip()
+    except subprocess.CalledProcessError:commit=None
+    if commit is not None and not re.fullmatch('[a-f0-9]{40,64}',commit):fail('source_git_revision_invalid')
+    if tree_guard:all_paths=sorted(set(os.fsdecode(x) for x in git('ls-files','-c','-o','--exclude-standard','-z').split(b'\0') if x))
+   except (OSError,subprocess.SubprocessError):fail('source_git_unavailable')
+  else:
    if tree_guard:
     all_paths=[]
     skip={'.git','node_modules','target','dist','build','.build','output','.venv','__pycache__','.cache'}
@@ -201,13 +212,13 @@ class Hub:
       if len(all_paths)>20000:fail('source_tree_budget_exceeded')
   if tree_guard:
    if all_paths is None or len(all_paths)>20000:fail('source_tree_budget_exceeded')
-   code_suffixes={'.py','.go','.rs','.swift','.java','.kt','.js','.jsx','.ts','.tsx','.vue','.svelte','.css','.scss','.html','.sql','.sh','.rb','.php','.cs','.c','.h','.cpp','.hpp','.m','.mm','.toml','.yaml','.yml','.json','.xml','.properties','.gradle','.md','.txt','.proto','.graphql','.dart','.ets'}
-   names={'Dockerfile','Makefile','Gemfile','Cargo.lock','go.mod','go.sum','pom.xml','package.json','package-lock.json','pnpm-lock.yaml'}
+   from git_index import CODE_SUFFIXES,NAMES,denied
+   code_suffixes=CODE_SUFFIXES;names=NAMES
    manifests=[];budget=256*LIMIT;deadline=time.monotonic()+15
    for rel in sorted(all_paths):
     rp=Path(rel)
     if rp.is_absolute() or '..' in rp.parts:fail('source_tree_path_denied')
-    if any(x.lower() in {'.git','.env','.ssh','.aws','node_modules','target','dist','build','output','.venv','vendor','__pycache__','.build'} or x.lower().startswith(('.env.','id_rsa','id_ed25519')) or x.lower().endswith(('.pem','.key','.p12','.pfx','.kdbx','.sqlite','.sqlite3')) for x in rp.parts):continue
+    if denied(rel,True):continue
     p=self.root/rp
     try:
      # Missing tracked file changes the manifest; never follow symlink.
@@ -267,6 +278,7 @@ class Hub:
    changed=sorted(k for k,v in old['files'].items() if current['files'].get(k)!=v)
    tree_changed=old['tree_guard'] and (current['tree']!=old['tree'])
    return {'status':'stale' if changed or tree_changed else 'current','changed_files':changed,'tree_changed':bool(tree_changed),'recorded_commit':old.get('git_commit'),'current_commit':current.get('git_commit')}
+  except HubError as e:return {'status':'unavailable','reason':e.code}
   except Exception:return {'status':'unavailable','reason':'source_check_failed'}
  def reconcile(self,limit=40):
   self.check_notebooks()
@@ -540,7 +552,7 @@ def parser():
  p=argparse.ArgumentParser(description=__doc__)
  p.add_argument('--profile',required=True);p.add_argument('--config-dir',default=str(Path.home()/'.config/siyuan-agent-hub/agents'))
  s=p.add_subparsers(dest='cmd',required=True)
- s.add_parser('doctor');s.add_parser('new-id');r=s.add_parser('reconcile');r.add_argument('--limit',type=int,default=40);r=s.add_parser('source-guard');r.add_argument('--limit',type=int,default=200)
+ s.add_parser('doctor');s.add_parser('new-id');r=s.add_parser('reconcile');r.add_argument('--limit',type=int,default=40);r=s.add_parser('source-guard');r.add_argument('--limit',type=int,default=200);v=r.add_mutually_exclusive_group();v.add_argument('--git-index',action='store_true',help='Verify staged bytes for Git commit');v.add_argument('--working-tree',action='store_true',help='Verify current editing files only')
  for cmd in ('recall','task-start','knowledge-search','memory-search','memory-inbox-search'):
   z=s.add_parser(cmd);z.add_argument('query');z.add_argument('--limit',type=int,default=12)
  z=s.add_parser('knowledge-read');z.add_argument('id')
@@ -564,8 +576,22 @@ def main():
    if a.cmd=='doctor':out=h.doctor()
    elif a.cmd in ('reconcile','source-guard'):
     if not 1<=a.limit<=200:fail('invalid_limit')
+    if a.cmd=='source-guard' and not a.working_tree:
+     from git_index import inside,IndexView,IndexErrorState
+     try:
+      is_git=inside(h.root)
+      if a.git_index and not is_git:fail('not_git_checkout')
+      if is_git:h.index_view=IndexView(h.root)
+     except IndexErrorState as e:fail(str(e))
     out=h.reconcile(a.limit)
-    if a.cmd=='source-guard':out['ok']=not out.get('records') and not out.get('incomplete')
+    if a.cmd=='source-guard':
+     view=getattr(h,'index_view',None)
+     out['source_view']='git-index' if view else 'working-tree'
+     if view:
+      try:stable=view.unchanged()
+      except Exception:stable=False
+      if not stable:out['incomplete']=True;out['reason']='git_index_changed_during_check'
+     out['ok']=not out.get('records') and not out.get('incomplete')
    elif a.cmd in ('knowledge-search','memory-search','recall','task-start','memory-inbox-search'):
     if not 1<=a.limit<=30:fail('invalid_limit')
     if a.cmd=='knowledge-search':out=h.search(a.query,a.limit)

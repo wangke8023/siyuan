@@ -48,12 +48,12 @@ reconcile 列出仍需要维护的来源失效文档。读当前源码、进行�
 
 ### 可执行提交门禁
 
-`source-guard` 是只读命令。发现 stale/unbound/unavailable、有未扫描完整的记录或服务不可用时退出非零，适合 Agent 的任务结束验收、CI 机器或 Git pre-commit。若所有者要启用 Git hook，在已有 hook 中追加如下调用（不要覆盖已有 hook；具体路径和 profile 必须由项目确认）：
+`source-guard` 是只读命令。发现 stale/unbound/unavailable、有未扫描完整的记录或服务不可用时退出非零，适合 Agent 的任务结束验收、CI 机器或 Git pre-commit。Git 项目默认验证暂存区（也可明确指定 `--git-index`）；正在编辑、尚未暂存时可用 `--working-tree` 或 reconcile。两者不能混用：例如已暂存 v2、未暂存工作文件 v3，针对 v3 刷新的文档不会通过 v2 的提交检查。检查直接读取 Git index 里的 blob 字节（不是经滤镜转换的工作文件），暂存目录、删除、新文件、实际 pre-commit 的临时 index、未合并或 intent-to-add 状态均按提交边界处理；检查过程中 index 改变则拒绝通过。返回 source_view 标识实际检查对象。若所有者要启用 Git hook，在已有 hook 中追加如下调用（不要覆盖已有 hook；具体路径和 profile 必须由项目确认）：
 
 ```sh
-python3 /absolute/path/siyuan-agent-hub/scripts/hub.py --profile project-a source-guard --limit 200
+python3 /absolute/path/siyuan-agent-hub/scripts/hub.py --profile project-a source-guard --git-index --limit 200
 ```
 在持续集成中仅使用已明确授权的本机连接；不向 CI 放所有者凭据。门禁不会自动改写旧文档：Agent 使用真实源码/验证结果做新版本。遇到不能完全扫描的大项目，按子项目建立独立范围或收窄具体依赖；不把未知判成通过。
 
 可选项目级 Agent 规则（安装 Skill 后显式加入项目现有规则，避免重复全局提示词）：
-> 有连续价值的任务先用 siyuan-agent-hub 的 task-start；改完代码必须核对 source-guard，重读受影响的源码、验证并用新知识版本替代旧文档；任务结束调用 task-finish，保留有效经验和未完成事项。不得使用 stale/unbound 项目的旧正文作为事实。凭据仅引用，不进知识或记忆。
+> 有连续价值的任务先用 siyuan-agent-hub 的 task-start；改完代码使用 source-guard --working-tree 核对；提交前使用 source-guard --git-index，重读受影响的源码、验证并用新知识版本替代旧文档；任务结束调用 task-finish，保留有效经验和未完成事项。不得使用 stale/unbound 项目的旧正文作为事实。凭据仅引用，不进知识或记忆。

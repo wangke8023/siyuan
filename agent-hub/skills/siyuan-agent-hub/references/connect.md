@@ -17,3 +17,5 @@ Skill 文件本身不携带登录信息，也不会自动开放思源。Agent �
 {"port_file":"/absolute/independent/KernelHome/.config/siyuan/port.json","trusted_kernel":"/Applications/SiYuan Agent Hub.app/Contents/Resources/kernel/SiYuan-Kernel","workspace_dir":"/absolute/approved/workspace"}
 ```
 只读取所有者指定的非组写入/非世界写入 port.json，核验登记 PID 的实际可执行文件和监听端口，然后通过已授权 API 验证精确 workspace_dir。固定连接也建议钉住 workspace_dir。若没有唯一匹配，则拒绝操作，不猜测目标。Linux 等主机使用已授权固定回环端点。
+
+补充验收方式：在独立合成工作空间运行 `tests/e2e.py --codex-runtime` 会启动新的 Codex CLI 会话和临时 CODEX_HOME，经本机确定性模型替身验证 Skill 被发现、实际工具调用、不同会话接续及过时正文拦截；它不测试真实模型的自主选择，也不自动配置其它 Agent 宿主。

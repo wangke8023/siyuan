@@ -88,11 +88,13 @@ def main():
     assert not any(x['id']==i for x in call('reconcile')['records'])
     (code/'extra.py').write_text('pass\n')
     assert call('knowledge-read',revised['id'])['freshness']['status']=='stale'
-    assert call('source-guard',ok=False)['records']
+    assert call('source-guard','--working-tree',ok=False)['records']
     pending=call('task-finish',obj={'knowledge':[],'memory_candidates':[]});assert not pending['complete'] and pending['maintenance']['records']
     fresh=call('task-finish',obj={'knowledge':[{**entry,'operation_id':newid(),'content':'alpha structure with extra.py','source_dependencies':['main.py','extra.py'],'supersedes':revised['id']}],'memory_candidates':[]});assert fresh['saved'][0]['saved'] and fresh['complete']
-    assert call('source-guard')['ok']
+    assert call('source-guard','--working-tree')['ok']
+    assert not call('source-guard','--git-index',ok=False)['ok']
     subprocess.run(['git','-C',str(code),'add','main.py','extra.py'],check=True)
+    assert call('source-guard','--git-index')['ok']
     subprocess.run(['git','-C',str(code),'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','same verified bytes'],check=True)
     assert call('source-guard')['ok']
     legacy_id=newid()
@@ -102,6 +104,39 @@ def main():
     adopted=call('knowledge-save',obj={**entry,'operation_id':newid(),'content':'legacy docs checked against source','source_dependencies':['main.py','extra.py'],'supersedes':legacy_id})
     assert adopted['saved'] and call('source-guard')['ok']
     print('PASS live source edit and new-file layout invalidation, withheld stale knowledge, reconcile, new verified revision',flush=True)
+    # v3 staged, v4 working copy; a new document verified on v4 is not correct for v3 commit.
+    prior=fresh['saved'][0]['id']
+    (code/'main.py').write_text('print(3)\n')
+    subprocess.run(['git','-C',str(code),'add','main.py'],check=True)
+    (code/'main.py').write_text('print(4)\n')
+    other_agent=call('task-start','alpha')
+    assert any(r.get('text_withheld') for r in other_agent['knowledge']['records'])
+    doc=call('task-finish',obj={'knowledge':[{**entry,'operation_id':newid(),'content':'alpha current revision four marker','source_dependencies':['main.py','extra.py'],'supersedes':prior}],'memory_candidates':[]})
+    # The adopted legacy note also relies on the same code; fresh task indicates it needs a revision.
+    assert doc['saved'][0]['saved'] and not doc['complete']
+    new=doc['saved'][0]['id']
+    replacement=call('knowledge-save',obj={**entry,'operation_id':newid(),'content':'alpha legacy updated four','source_dependencies':['main.py','extra.py'],'supersedes':adopted['id']})
+    assert replacement['saved']
+    # A new OS process picks up new knowledge from the same explicitly enrolled profile.
+    for _ in range(20):
+     reading=call('task-start','revision four marker')
+     if any(r.get('text') and 'revision four marker' in r['text'] for r in reading['knowledge']['records']):break
+     time.sleep(.25)
+    else:raise AssertionError('fresh adapter session did not retrieve the corrected note')
+    assert call('knowledge-read',new)['freshness']['status']=='current'
+    assert call('source-guard','--working-tree')['ok']
+    denied=call('source-guard','--git-index',ok=False)
+    assert denied['source_view']=='git-index' and any(x['id']==new and x['freshness']['status']=='stale' for x in denied['records'])
+    assert not call('source-guard',ok=False)['ok']
+    subprocess.run(['git','-C',str(code),'add','main.py'],check=True)
+    assert call('source-guard','--git-index')['ok']
+    # A new untracked file belongs to editor context, not this commit. Staged view stays correct.
+    (code/'untracked.py').write_text('print(5)\n')
+    assert not call('source-guard','--working-tree',ok=False)['ok']
+    assert call('source-guard','--git-index')['ok']
+    subprocess.run(['git','-C',str(code),'add','-N','untracked.py'],check=True)
+    assert call('source-guard','--git-index',ok=False)['error']=='git_index_intent_to_add'
+    print('PASS fresh client retrieval after revision, exact staged v3 vs working v4, untracked layout and intent-to-add guard',flush=True)
     assert call('knowledge-save',obj={**entry,'operation_id':newid(),'content':'api_key=sk-synthetic-secret-dont-store'},ok=False)['error']=='possible_secret_refused'
     assert call('knowledge-save',obj={**entry,'operation_id':newid(),'source_dependencies':['../private']},ok=False)['error']=='source_path_denied'
     assert call('secret-describe','secret://scope/key',ok=False)['error']=='vault_pending_cutover'
@@ -134,6 +169,24 @@ def main():
     assert not call('secret-run','multi',ok=False)['ok']
     assert secret.encode() not in (state/'vault.sqlite3').read_bytes()
     print('PASS actual encrypted store, metadata-only, namespaces, single/multi-credential grants (env, binary file, stdin JSON), suppressed output, cleanup and rotation',flush=True)
+    if '--codex-runtime' in sys.argv:
+     from codex_runtime import runtime_session
+     prompt='Use $siyuan-agent-hub for the synthetic, explicitly authorized other project profile. Perform the task-start/task-finish handoff lifecycle using only the local fixture.'
+     e1={**entry,'operation_id':newid(),'title':'synthetic runtime handoff','content':'handoffprobe old verified note','source_dependencies':['main.py'],'tree_guard':False}
+     in1=root/'runtime-task1.json';in1.write_text(json.dumps({'knowledge':[e1],'memory_candidates':[]}))
+     runtime_session(root,SKILL,profiles,[(['task-start','handoffprobe'],None),(['task-finish'],in1)],prompt,['SiYuan Agent Hub','knowledge',e1['operation_id']])
+     assert call('knowledge-read',e1['operation_id'],profile='other')['freshness']['status']=='current'
+     (code/'main.py').write_text('print(6)\n')
+     e2={**e1,'operation_id':newid(),'content':'handoffcurrent revision six verified','supersedes':e1['operation_id']}
+     in2=root/'runtime-task2.json';in2.write_text(json.dumps({'knowledge':[e2],'memory_candidates':[]}))
+     runtime_session(root,SKILL,profiles,[(['task-start','handoffprobe'],None),(['task-finish'],in2)],prompt,['SiYuan Agent Hub','text_withheld',e2['operation_id']])
+     assert call('knowledge-read',e1['operation_id'],profile='other')['text_withheld']
+     for _ in range(20):
+      if any(r.get('text') and 'handoffcurrent' in r['text'] for r in call('knowledge-search','handoffcurrent',profile='other')['records']):break
+      time.sleep(.25)
+     else:raise AssertionError('Codex fixture write not indexed')
+     runtime_session(root,SKILL,profiles,[(['task-start','handoffcurrent'],None)],prompt,['SiYuan Agent Hub','handoffcurrent'])
+     print('PASS three fresh real Codex CLI sessions with isolated homes and local scripted Responses; skill discovery, stale withholding, corrected note handoff; no autonomous model claim',flush=True)
     print('PASS all groups (synthetic user data only)',flush=True)
    finally:
     p.terminate()
