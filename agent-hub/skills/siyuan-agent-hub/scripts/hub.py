@@ -551,11 +551,16 @@ class Hub:
   match=REF.fullmatch(r or '')
   if not match or match.group(1) not in self.c.get('vault',{}).get('namespaces',[]):fail('credential_scope_denied')
   return r
+ def secret_category(self,category):
+  if category is not None and category not in self.c.get('vault',{}).get('category_ids',[]):fail('credential_category_scope_denied')
+  return category
  def secret_command(self,a):
   # No new stores; owner sets authoritative only after cutover.
   v=self.vault()
   try:
    if a.cmd=='secret-describe':return v.describe(self.secret_ref(a.ref))
+   if a.cmd=='secret-classification':return v.classification(self.secret_ref(a.ref))
+   if a.cmd=='secret-classify':return v.classify(self.secret_ref(a.ref),a.purpose,self.secret_category(a.category),a.expect_revision)
    if a.cmd=='secret-put':
     r=self.secret_ref(a.ref)
     if a.clipboard:
@@ -564,7 +569,7 @@ class Hub:
      value=p.stdout
     elif a.file:value=private_bytes(Path(a.file),8*LIMIT)
     else:value=sys.stdin.buffer.read(8*LIMIT+1)
-    return v.put(r,value,a.kind,a.expect_version,a.expires_at)
+    return v.put(r,value,a.kind,a.expect_version,a.expires_at,purpose=a.purpose,category=self.secret_category(a.category),expect_classification_revision=a.expect_classification_revision) if a.purpose or a.category is not None or a.expect_classification_revision else v.put(r,value,a.kind,a.expect_version,a.expires_at)
    # Exact owner-maintained operation ticket: no arbitrary command or ticket output.
    if not NAME.fullmatch(a.operation):fail('invalid_operation')
    path=self.c.get('vault',{}).get('operations',{}).get(a.operation)
@@ -590,7 +595,10 @@ def parser():
  z=s.add_parser('knowledge-read');z.add_argument('id')
  for cmd in ('knowledge-save','memory-propose','memory-confirm','task-finish','source-capture'):s.add_parser(cmd)
  z=s.add_parser('secret-describe');z.add_argument('ref')
- z=s.add_parser('secret-put');z.add_argument('ref');source=z.add_mutually_exclusive_group(required=True);source.add_argument('--file');source.add_argument('--clipboard',action='store_true');source.add_argument('--stdin',action='store_true');z.add_argument('--kind',choices=['text','json','binary'],default='text');z.add_argument('--expect-version',type=int,default=0);z.add_argument('--expires-at',type=int)
+ z=s.add_parser('secret-classification');z.add_argument('ref')
+ z=s.add_parser('secret-classify');z.add_argument('ref');z.add_argument('--purpose',required=True);z.add_argument('--category');z.add_argument('--expect-revision',type=int,required=True)
+
+ z=s.add_parser('secret-put');z.add_argument('ref');source=z.add_mutually_exclusive_group(required=True);source.add_argument('--file');source.add_argument('--clipboard',action='store_true');source.add_argument('--stdin',action='store_true');z.add_argument('--kind',choices=['text','json','binary'],default='text');z.add_argument('--expect-version',type=int,default=0);z.add_argument('--expires-at',type=int);z.add_argument('--purpose');z.add_argument('--category');z.add_argument('--expect-classification-revision',type=int,default=0)
  z=s.add_parser('secret-run');z.add_argument('operation')
  return p
 def main():

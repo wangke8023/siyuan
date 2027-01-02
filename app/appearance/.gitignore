@@ -2,6 +2,10 @@ themes/*/custom.css
 themes/*
 !themes/daylight/
 !themes/midnight/
+!themes/hub-linen/
+!themes/hub-glacier/
+!themes/hub-nocturne/
+!themes/hub-forest/
 
 icons/*
 !icons/litheness/

@@ -60,6 +60,7 @@ import {genMobileBarsSettingHTML, mountMobileBarsSetting} from "../../mobile/uti
 /// #endif
 import {genEntryVisibilityHtml, mountEntryVisibility} from "../entryVisibility/ui";
 import {genBodyGradientHtml, mountBodyGradient} from "./bodyGradient";
+import {genThemeGalleryHtml, hasThemeGallery, mountThemeGallery} from "./themeGallery";
 import {isCompactModeAvailable, isCompactModeEnabled, setCompactModeEnabled} from "./compactMode";
 import {isMenuMouseScrollAvailable, isMenuMouseScrollEnabled, setMenuMouseScrollEnabled} from "./menuMouseScroll";
 import {openInlineStyleDialog} from "../../protyle/toolbar/inlineStyleDialog";
@@ -817,6 +818,15 @@ const registerAppearanceInterfaceGroup = (tab: SettingTabBuilder) => {
     });
     /// #endif
     if (getHostCapabilities().customAppearance) {
+        if (hasThemeGallery(window.siyuan.config.appearance)) {
+            group.slot({
+                key: "builtInThemeGallery",
+                keywords: [window.siyuan.languages.theme, window.siyuan.languages.theme11, window.siyuan.languages.theme12],
+                html: () => genThemeGalleryHtml(window.siyuan.config.appearance, window.siyuan.languages, window.siyuan.config.readonly),
+                afterMount: root => mountThemeGallery(root, () => window.siyuan.config.appearance,
+                    () => window.siyuan.config.readonly, (key, name) => appearanceConfigApi.patch(key, name)),
+            });
+        }
         group.stack({
             key: "theme",
             keywords: [
@@ -1341,8 +1351,14 @@ const mountAppearanceCodeSnippet = (root: HTMLElement) => {
 };
 
 export const registerAppearanceTab = (tab: SettingTabBuilder) => {
-    registerAppearanceContentGroup(tab);
-    registerAppearanceInterfaceGroup(tab);
+    // Agent Hub 的首要外观入口是主题；普通分发保留原设置顺序。
+    if (getHostCapabilities().customAppearance && hasThemeGallery(window.siyuan.config.appearance)) {
+        registerAppearanceInterfaceGroup(tab);
+        registerAppearanceContentGroup(tab);
+    } else {
+        registerAppearanceContentGroup(tab);
+        registerAppearanceInterfaceGroup(tab);
+    }
     registerAppearanceControlsGroup(tab);
     registerAppearancePersonalizationGroup(tab);
 };

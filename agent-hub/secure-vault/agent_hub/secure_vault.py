@@ -13,6 +13,7 @@ import re
 import sqlite3
 import stat
 import time
+import uuid
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 MAX_BYTES=8*1024*1024
@@ -64,6 +65,37 @@ def validate(value,kind):
     if kind=='json':
         json.loads(value)
 
+PURPOSES=('unclassified','password','api-key','access-token','cloud-credential','ssh-key','tls-key',
+          'signing-key','encryption-key','database-credential','service-account','session-cookie','other')
+CATEGORY_ID=re.compile(r'^cat-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+CATEGORY_LIMIT=2000
+MAX_REVISION=2**53-1
+
+def category_label(value):
+    if not isinstance(value,str):
+        raise VaultError('invalid_category_name')
+    value=value.strip()
+    try: length=len(value.encode('utf-16-le'))//2
+    except UnicodeError: raise VaultError('invalid_category_name')
+    if not 1<=length<=40 or any(ord(c)<32 or ord(c)==127 for c in value):
+        raise VaultError('invalid_category_name')
+    return value
+
+def category_aad(identifier,revision):
+    return json.dumps(['agent-hub-credential-category-v1',identifier,revision],separators=(',',':')).encode()
+
+CLASSIFICATION_SCHEMA='''CREATE TABLE IF NOT EXISTS credential_categories (
+  id TEXT PRIMARY KEY, revision INTEGER NOT NULL CHECK(revision>0),
+  ciphertext BLOB NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS credential_classifications (
+  namespace TEXT NOT NULL, secret_key TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision>0),
+  purpose TEXT NOT NULL, category_id TEXT,
+  PRIMARY KEY(namespace,secret_key)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS credential_classification_filter ON credential_classifications(purpose,category_id);
+'''
+
 SCHEMA='''
 CREATE TABLE IF NOT EXISTS credential_versions (
   namespace TEXT NOT NULL, secret_key TEXT NOT NULL, version INTEGER NOT NULL CHECK(version > 0),
@@ -112,6 +144,9 @@ class AgentVault:
             self.db.executescript(SCHEMA)
         else:
             self.db.execute('SELECT 1 FROM credential_versions LIMIT 1')
+        # Additive, idempotent metadata migration. Original credential rows,
+        # cipher AAD and history are never rewritten, including on SDK rollback.
+        self.db.executescript(CLASSIFICATION_SCHEMA)
     def close(self):
         self.db.close()
     @contextlib.contextmanager
@@ -137,7 +172,7 @@ class AgentVault:
         if row is None:
             raise VaultError('secret_not_found')
         return {'key':key,'value':ref,'version':row[2],'kind':row[3],'expires_at':row[4],'expired':row[4] is not None and row[4]<=int(time.time())}
-    def put(self,ref,value,kind='text',expect_version=0,expires=None):
+    def put(self,ref,value,kind='text',expect_version=0,expires=None,*,purpose=None,category=None,expect_classification_revision=0):
         ns,key=parse_ref(ref);validate(value,kind)
         if expires is not None and (type(expires) is not int or expires<=int(time.time())):
             raise VaultError('expiration_must_be_future')
@@ -149,6 +184,10 @@ class AgentVault:
             row=(ns,key,version,kind,expires,created)
             self.db.execute('INSERT INTO credential_versions VALUES(?,?,?,?,?,?,?)',(*row,self._encrypt(row,value)))
             self._audit(ns,key,version,'put')
+            if purpose is not None:
+                self._classify_locked(ref,purpose,category,expect_classification_revision)
+            elif category is not None or expect_classification_revision!=0:
+                raise VaultError('classification_purpose_required')
         return {'key':key,'value':ref,'version':version,'kind':kind}
     def get(self,ref):
         ns,key=parse_ref(ref)
@@ -162,6 +201,64 @@ class AgentVault:
         return value
     def resolve(self,bindings):
         return {key:self.get(ref) for key,ref in bindings.items()}
+    def _category(self,row):
+        identifier,revision,ciphertext=row
+        if not CATEGORY_ID.fullmatch(identifier) or not 1<=revision<=MAX_REVISION:
+            raise VaultError('invalid_category_metadata')
+        try:
+            label=self.cipher.decrypt(ciphertext[:12],ciphertext[12:],category_aad(identifier,revision)).decode('utf-8')
+            if category_label(label)!=label:raise VaultError('invalid_category_metadata')
+        except Exception as exc:raise VaultError('invalid_category_metadata') from exc
+        return {'id':identifier,'name':label,'revision':revision}
+    def list_categories(self):
+        rows=self.db.execute('SELECT id,revision,ciphertext FROM credential_categories ORDER BY id LIMIT ?',(CATEGORY_LIMIT+1,)).fetchall()
+        if len(rows)>CATEGORY_LIMIT:raise VaultError('category_limit')
+        return sorted((self._category(row) for row in rows),key=lambda item:(item['name'].casefold(),item['id']))
+    def save_category(self,name,identifier=None,expect_revision=0):
+        name=category_label(name)
+        if type(expect_revision) is not int or not 0<=expect_revision<MAX_REVISION:
+            raise VaultError('invalid_category_revision')
+        if identifier is None:
+            if expect_revision!=0:raise VaultError('invalid_category_revision')
+            identifier='cat-'+str(uuid.uuid4())
+        elif not isinstance(identifier,str) or not CATEGORY_ID.fullmatch(identifier):
+            raise VaultError('invalid_category_id')
+        with self.transaction():
+            rows=self.list_categories()
+            current=next((row for row in rows if row['id']==identifier),None)
+            if (current['revision'] if current else 0)!=expect_revision:
+                raise VaultError('category_revision_conflict')
+            if current is None and len(rows)>=CATEGORY_LIMIT:raise VaultError('category_limit')
+            if any(row['id']!=identifier and row['name'].casefold()==name.casefold() for row in rows):
+                raise VaultError('category_name_duplicate')
+            revision=expect_revision+1
+            nonce=os.urandom(12)
+            ciphertext=nonce+self.cipher.encrypt(nonce,name.encode('utf-8'),category_aad(identifier,revision))
+            self.db.execute('INSERT INTO credential_categories VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,ciphertext=excluded.ciphertext',(identifier,revision,ciphertext))
+        return {'id':identifier,'name':name,'revision':revision}
+    def classification(self,ref):
+        ns,key=parse_ref(ref)
+        if self._latest(ns,key) is None:raise VaultError('secret_not_found')
+        row=self.db.execute('SELECT revision,purpose,category_id FROM credential_classifications WHERE namespace=? AND secret_key=?',(ns,key)).fetchone()
+        if row is None:return {'reference':ref,'purpose':'unclassified','category_id':None,'revision':0}
+        revision,purpose,category=row
+        if not (1<=revision<=MAX_REVISION and purpose in PURPOSES and (category is None or CATEGORY_ID.fullmatch(category))):
+            raise VaultError('invalid_classification')
+        return {'reference':ref,'purpose':purpose,'category_id':category,'revision':revision}
+    def _classify_locked(self,ref,purpose,category,expect_revision):
+        ns,key=parse_ref(ref)
+        if not isinstance(purpose,str) or purpose not in PURPOSES or (category is not None and (not isinstance(category,str) or not CATEGORY_ID.fullmatch(category))) or type(expect_revision) is not int or not 0<=expect_revision<MAX_REVISION:
+            raise VaultError('invalid_classification')
+        current=self.classification(ref)
+        if current['revision']!=expect_revision:raise VaultError('classification_revision_conflict')
+        if category is not None and self.db.execute('SELECT 1 FROM credential_categories WHERE id=?',(category,)).fetchone() is None:
+            raise VaultError('category_not_found')
+        revision=expect_revision+1
+        self.db.execute('INSERT INTO credential_classifications VALUES(?,?,?,?,?) ON CONFLICT(namespace,secret_key) DO UPDATE SET revision=excluded.revision,purpose=excluded.purpose,category_id=excluded.category_id',(ns,key,revision,purpose,category))
+        return {'reference':ref,'purpose':purpose,'category_id':category,'revision':revision}
+    def classify(self,ref,purpose,category=None,expect_revision=0):
+        with self.transaction():
+            return self._classify_locked(ref,purpose,category,expect_revision)
     def import_versions(self,source_rows,expected_count,source='agent-secrets-mysql'):
         """Atomic idempotent migration of ALL historical versions, incl expired.
         Source iterable yields metadata and plaintext only within this process.

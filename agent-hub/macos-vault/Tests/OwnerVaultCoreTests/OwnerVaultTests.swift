@@ -43,6 +43,25 @@ final class OwnerVaultTests: XCTestCase {
             let p=Process();p.executableURL=python;p.arguments=["-B","-c","import sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); from secure_vault import AgentVault; v=AgentVault(Path(sys.argv[2])); assert v.get('secret://fixture/owner-test')==b'rotated-synthetic'; v.close()",source.path,vault.directory.path];p.standardOutput=FileHandle.nullDevice;p.standardError=FileHandle.nullDevice;try p.run();p.waitUntilExit();XCTAssertEqual(p.terminationStatus,0)
         }
     }
+    func testClassificationMigrationInteroperability() throws {
+        let (dir,vault,value)=try makeFixture();let old=try vault.list()[0]
+        XCTAssertEqual(old.purpose,"unclassified");XCTAssertEqual(try vault.listCategories().count,0)
+        let cat=try vault.saveCategoryAfterOwnerAuthentication(name:"Synthetic classification")
+        try vault.classifyAfterOwnerAuthentication(old,purpose:"api-key",categoryID:cat.id)
+        XCTAssertThrowsError(try vault.classifyAfterOwnerAuthentication(old,purpose:"password",categoryID:cat.id))
+        let row=try vault.list(purpose:"api-key",categoryID:cat.id)[0]
+        XCTAssertEqual(row.kind,"text");XCTAssertEqual(try vault.readAfterOwnerAuthentication(row),value)
+        XCTAssertTrue(try vault.list(purpose:"password").isEmpty)
+        let renamed=try vault.saveCategoryAfterOwnerAuthentication(name:"Renamed synthetic",category:cat)
+        XCTAssertEqual(renamed.id,cat.id);XCTAssertEqual(renamed.revision,2)
+        XCTAssertThrowsError(try vault.saveCategoryAfterOwnerAuthentication(name:"Incorrect stale",category:cat))
+        XCTAssertNil(try Data(contentsOf:dir.appendingPathComponent("vault.sqlite3")).range(of:Data("Renamed synthetic".utf8)))
+        let source=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("secure-vault/agent_hub")
+        let python=URL(fileURLWithPath:"/opt/homebrew/bin/python3.11")
+        if FileManager.default.isExecutableFile(atPath:python.path) {
+            let p=Process();p.executableURL=python;p.arguments=["-B","-c","import sys;from pathlib import Path;sys.path.insert(0,sys.argv[1]);from secure_vault import AgentVault;v=AgentVault(Path(sys.argv[2]));assert v.classification('secret://fixture/owner-test')['purpose']=='api-key';assert v.list_categories()[0]['name']=='Renamed synthetic';v.close()",source.path,vault.directory.path];p.standardOutput=FileHandle.nullDevice;p.standardError=FileHandle.nullDevice;try p.run();p.waitUntilExit();XCTAssertEqual(p.terminationStatus,0)
+        }
+    }
     func testNewCredentialExpiryAndQuery() throws {
         let (_,vault,_)=try makeFixture();let future=Int64(Date().timeIntervalSince1970)+3600
         let item=try vault.saveAfterOwnerAuthentication(namespace:"fixture",name:"with-expiry",value:Data("{\"synthetic\":true}".utf8),kind:"json",expectedVersion:0,expires:future)

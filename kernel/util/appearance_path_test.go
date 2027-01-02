@@ -37,3 +37,27 @@ func TestAppearancePackagePaths(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentHubBuiltInThemePaths(t *testing.T) {
+	previous, oldAppearance, oldThemes, oldMode := AgentHubDistribution, AppearancePath, ThemesPath, Mode
+	t.Cleanup(func() {
+		AgentHubDistribution, AppearancePath, ThemesPath, Mode = previous, oldAppearance, oldThemes, oldMode
+	})
+	root := t.TempDir()
+	AppearancePath, ThemesPath, Mode = filepath.Join(root, "builtin"), filepath.Join(root, "data"), "prod"
+	AgentHubDistribution = "1"
+	expected := []string{"daylight", "midnight", "hub-linen", "hub-glacier", "hub-nocturne", "hub-forest"}
+	names := BuiltInThemeNames()
+	if len(names) != len(expected) {
+		t.Fatalf("theme count: %v", names)
+	}
+	for i, name := range expected {
+		if names[i] != name || !IsBuiltInTheme(name) || AppearancePackagePath("themes", name) != filepath.Join(AppearancePath, "themes", name) {
+			t.Errorf("invalid theme path: %s", name)
+		}
+	}
+	AgentHubDistribution = "0"
+	if IsBuiltInTheme("hub-glacier") || AppearancePackagePath("themes", "hub-glacier") != filepath.Join(ThemesPath, "hub-glacier") {
+		t.Fatal("ordinary distribution must preserve same-name third-party themes")
+	}
+}

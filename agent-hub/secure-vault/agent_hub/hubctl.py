@@ -3,7 +3,7 @@
 from __future__ import annotations
 import argparse,getpass,json,os,re,subprocess,sys,tempfile
 from pathlib import Path
-from secure_vault import AgentVault,STATE,VaultError,MAX_BYTES,parse_ref
+from secure_vault import AgentVault,STATE,VaultError,MAX_BYTES,parse_ref,PURPOSES
 from vaultfill_host import BrowserBridge
 ENV=re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 
@@ -40,7 +40,12 @@ def parser():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--state',type=Path,default=STATE,help=argparse.SUPPRESS)
     sub=p.add_subparsers(dest='action',required=True)
     sub.add_parser('doctor');sub.add_parser('status');d=sub.add_parser('describe');d.add_argument('ref')
-    s=sub.add_parser('put');s.add_argument('ref');source=s.add_mutually_exclusive_group(required=True);source.add_argument('--file',type=Path);source.add_argument('--clipboard',action='store_true');source.add_argument('--prompt',action='store_true');source.add_argument('--stdin',action='store_true');s.add_argument('--kind',choices=['text','json','binary'],default='text');s.add_argument('--expect-version',type=int,default=0);s.add_argument('--expires-at',type=int)
+    meta=sub.add_parser('classification');meta.add_argument('ref')
+    classify=sub.add_parser('classify');classify.add_argument('ref');classify.add_argument('--purpose',choices=PURPOSES,required=True);classify.add_argument('--category');classify.add_argument('--expect-revision',type=int,required=True)
+    sub.add_parser('categories')
+    category=sub.add_parser('category-save');category.add_argument('--name',required=True);category.add_argument('--id');category.add_argument('--expect-revision',type=int,default=0)
+
+    s=sub.add_parser('put');s.add_argument('ref');source=s.add_mutually_exclusive_group(required=True);source.add_argument('--file',type=Path);source.add_argument('--clipboard',action='store_true');source.add_argument('--prompt',action='store_true');source.add_argument('--stdin',action='store_true');s.add_argument('--kind',choices=['text','json','binary'],default='text');s.add_argument('--expect-version',type=int,default=0);s.add_argument('--expires-at',type=int);s.add_argument('--purpose',choices=PURPOSES);s.add_argument('--category');s.add_argument('--expect-classification-revision',type=int,default=0)
     r=sub.add_parser('run');r.add_argument('--env',action='append',default=[]);r.add_argument('--file-env',action='append',default=[]);r.add_argument('--stdin-json',action='append',default=[]);r.add_argument('--timeout',type=int,default=300);r.add_argument('command',nargs=argparse.REMAINDER)
     pair=sub.add_parser('browser-pair-code');choice=pair.add_mutually_exclusive_group();choice.add_argument('--collection');choice.add_argument('--reuse-single-collection',action='store_true');pair.add_argument('--clipboard',action='store_true',required=True)
     revoke=sub.add_parser('browser-unlink');revoke.add_argument('binding_id')
@@ -54,8 +59,13 @@ def main(argv=None):
         elif args.action=='status':
             bridge=BrowserBridge(vault)
             # Only counts. No item names, paths, origin identities or payloads.
-            out={'ok':True,**vault.inventory(),'browser_collections':bridge.db.execute('SELECT COUNT(*) FROM browser_collections').fetchone()[0],'browser_links':bridge.db.execute('SELECT COUNT(*) FROM browser_bindings WHERE revoked=0').fetchone()[0],'browser_records':bridge.db.execute('SELECT COUNT(*) FROM browser_records').fetchone()[0]}
+            out={'ok':True,**vault.inventory(),'browser_collections':bridge.db.execute('SELECT COUNT(*) FROM browser_collections').fetchone()[0],'browser_links':bridge.db.execute('SELECT COUNT(*) FROM browser_bindings WHERE revoked=0').fetchone()[0],'browser_records':bridge.db.execute('SELECT (SELECT COUNT(*) FROM browser_records)+(SELECT COUNT(*) FROM browser_restricted_records)').fetchone()[0]}
         elif args.action=='describe':out=vault.describe(args.ref)
+        elif args.action=='classification':out=vault.classification(args.ref)
+        elif args.action=='classify':out=vault.classify(args.ref,args.purpose,args.category,args.expect_revision)
+        elif args.action=='categories':out={'ok':True,'categories':vault.list_categories()}
+        elif args.action=='category-save':out=vault.save_category(args.name,args.id,args.expect_revision)
+
         elif args.action=='put':
             if args.file:
                 with args.file.open('rb') as f:value=f.read(MAX_BYTES+1)
@@ -64,7 +74,7 @@ def main(argv=None):
                 if not sys.stdin.isatty():raise VaultError('prompt_requires_local_terminal')
                 value=getpass.getpass('Secret (hidden): ').encode()
             else:value=sys.stdin.buffer.read(MAX_BYTES+1)
-            out=vault.put(args.ref,value,args.kind,args.expect_version,args.expires_at)
+            out=vault.put(args.ref,value,args.kind,args.expect_version,args.expires_at,purpose=args.purpose,category=args.category,expect_classification_revision=args.expect_classification_revision)
         elif args.action=='browser-pair-code':
             bridge=BrowserBridge(vault);collection,code=bridge.create_pair_code(args.collection,reuse_single=args.reuse_single_collection)
             # Explicit owner action only. Secret passed directly to clipboard

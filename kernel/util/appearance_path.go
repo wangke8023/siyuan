@@ -17,6 +17,25 @@ func BuiltInAppearancePath() string {
 	return AppearancePath
 }
 
+// BuiltInThemeNames 返回当前分发中不可被同名用户包覆盖的主题。
+func BuiltInThemeNames() []string {
+	names := []string{"daylight", "midnight"}
+	if IsAgentHubDistribution() {
+		names = append(names, "hub-linen", "hub-glacier", "hub-nocturne", "hub-forest")
+	}
+	return names
+}
+
+// IsBuiltInTheme 按大小写不敏感的包名判断内置主题。
+func IsBuiltInTheme(name string) bool {
+	for _, builtin := range BuiltInThemeNames() {
+		if strings.EqualFold(builtin, name) {
+			return true
+		}
+	}
+	return false
+}
+
 // AppearancePackagePath 按包名区分内置资源和参与同步的第三方资源。
 func AppearancePackagePath(kind, name string) string {
 	if name == "" || strings.HasPrefix(name, ".") || strings.TrimSpace(name) != name ||
@@ -26,7 +45,7 @@ func AppearancePackagePath(kind, name string) string {
 	var root string
 	switch kind {
 	case "themes":
-		if strings.EqualFold(name, "daylight") || strings.EqualFold(name, "midnight") {
+		if IsBuiltInTheme(name) {
 			return filepath.Join(BuiltInAppearancePath(), kind, strings.ToLower(name))
 		}
 		root = ThemesPath

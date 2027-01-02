@@ -1,4 +1,4 @@
-import pathlib,sys,tempfile,unittest,uuid,hashlib,json,struct,io
+import pathlib,sys,tempfile,unittest,uuid,hashlib,json,struct,io,subprocess
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'agent_hub'))
 from secure_vault import AgentVault
 from vaultfill_host import BrowserBridge,PROTOCOL,native_loop
@@ -54,6 +54,39 @@ class TestBridge(unittest.TestCase):
         self.put(self.a);data=json.dumps(self.req('pull',**self.a,after=None,limit=16)).encode();out=io.BytesIO();native_loop(self.h,ORIGIN,io.BytesIO(struct.pack('<I',len(data))+data),out)
         result=out.getvalue();self.assertEqual(struct.unpack('<I',result[:4])[0],len(result)-4);self.assertTrue(json.loads(result[4:])['ok'])
         self.assertNotIn(b'test-fixture-password',(self.v.state/'vault.sqlite3').read_bytes())
+    def test_category_identity_catalog_membership_archive(self):
+        scope='d'*64
+        def metadata(op,auth=None,origin=ORIGIN,**kw):
+            return self.h.handle(self.req(op,**(auth or self.a),**kw),origin)
+        self.assertTrue(metadata('metadata-init',collection_scope=scope)['ok'])
+        self.assertTrue(metadata('metadata-init',auth=self.b,origin=OTHER,collection_scope=scope)['ok'])
+        self.assertFalse(metadata('metadata-init',auth=self.b,origin=OTHER,collection_scope='e'*64)['ok'])
+        categories=[{'id':'website','name':'Synthetic website','updatedAt':1},{'id':'cat-00000000-0000-4000-8000-000000000001','name':'Synthetic category private','updatedAt':2}]
+        self.assertTrue(metadata('catalog-put',expected_revision=0,categories=categories)['ok'])
+        self.assertTrue(self.put(self.a)['ok'])
+        original=self.v.db.execute('SELECT ciphertext FROM browser_records WHERE id=?',('synthetic-id',)).fetchone()[0]
+        self.assertEqual(metadata('membership-put',id='never-authorized',category_id='cat-00000000-0000-4000-8000-000000000001',expected_revision=0,updated_at=3)['error'],'record_not_authorized')
+        self.assertTrue(metadata('membership-put',id='synthetic-id',category_id='cat-00000000-0000-4000-8000-000000000001',expected_revision=0,updated_at=3)['ok'])
+        self.assertEqual(self.pull(self.a)['records'],[])
+        restricted=metadata('pull',after=None,limit=16,include_categories=True)['records'][0]
+        self.assertTrue(restricted['restricted']);self.assertNotIn('login',restricted)
+        self.assertEqual(self.v.db.execute('SELECT ciphertext FROM browser_restricted_records WHERE id=?',('synthetic-id',)).fetchone()[0],original)
+        self.assertFalse(self.put(self.a)['ok'])
+        # Exact former runtime on the same isolated DB cannot export or recreate archived IDs.
+        old=pathlib.Path(self.tmp.name)/'old';old.mkdir()
+        root=pathlib.Path(__file__).resolve().parents[3]
+        for module in ('secure_vault','vaultfill_host'):
+            (old/(module+'.py')).write_bytes(subprocess.check_output(['git','-C',str(root),'show','6445cb4:agent-hub/secure-vault/agent_hub/'+module+'.py']))
+        check="import sys,json;from pathlib import Path;sys.path.insert(0,sys.argv[1]);from secure_vault import AgentVault;from vaultfill_host import BrowserBridge;d=json.load(sys.stdin);v=AgentVault(Path(sys.argv[2]));h=BrowserBridge(v);assert h.handle(d[0],d[2])['records']==[];assert not h.handle(d[1],d[2])['ok'];v.close()"
+        req=self.req('put',**self.a,id='synthetic-id',expected_revision=0,login=self.login())
+        subprocess.run([sys.executable,'-B','-c',check,str(old),str(self.v.state)],input=json.dumps([self.req('pull',**self.a,after=None,limit=16),req,ORIGIN]),text=True,check=True)
+        changed=[categories[0],dict(categories[1],name='Synthetic renamed',updatedAt=4)]
+        self.assertTrue(metadata('catalog-put',expected_revision=1,categories=changed)['ok'])
+        self.assertFalse(metadata('catalog-put',expected_revision=1,categories=categories)['ok'])
+        changed[1]=dict(changed[1],deleted=True,updatedAt=5)
+        self.assertTrue(metadata('catalog-put',expected_revision=2,categories=changed)['ok'])
+        self.assertEqual(self.v.db.execute('SELECT COUNT(*) FROM browser_restricted_records').fetchone()[0],1)
+        self.assertNotIn(b'Synthetic category private',(self.v.state/'vault.sqlite3').read_bytes())
     def test_no_delete_protocol(self):
         self.put(self.a);r=self.h.handle(self.req('delete',**self.a,id='synthetic-id'),ORIGIN);self.assertFalse(r['ok']);self.assertEqual(len(self.pull(self.a)['records']),1)
 if __name__=='__main__':unittest.main()

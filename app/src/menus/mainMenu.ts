@@ -22,6 +22,7 @@ import {
 } from "../protyle/util/compatibility";
 import {flashcardMenuActions} from "../card/flashcardMenu";
 import {openSetting} from "../config";
+import {agentHubHidden} from "../config/tabs/agentHubTab";
 import {getAllDocks, getAllModels} from "../layout/getAll";
 import {getDockHotkey} from "../layout/dock/hotkey";
 import {exportLayout} from "../layout/util";
@@ -76,6 +77,14 @@ export const mainMenu = async (app: App, rect: DOMRect, openOnly = false, target
                             openSetting(app);
                         }
                     }).element);
+                    if (!agentHubHidden()) {
+                        window.siyuan.menus.menu.append(new MenuItem({
+                            id: "agentHub",
+                            label: "Agent Hub",
+                            icon: "iconSparkles",
+                            click: () => {openSetting(app, "agentHub");},
+                        }).element);
+                    }
                 }
                 const dockMenu: IMenu[] = [];
                 getAllDocks().forEach(item => {

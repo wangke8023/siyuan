@@ -13,6 +13,7 @@ import {MenuItem} from "../menus/Menu";
 import {hideTooltip} from "../dialog/tooltip";
 import {setMode} from "../util/assets";
 import {openSetting} from "../config";
+import {hasThemeGallery} from "../config/tabs/themeGallery";
 import {openSearch} from "../search/spread";
 import type {App} from "../index";
 /// #if !BROWSER
@@ -243,6 +244,14 @@ ${isInMobileApp() ? `<div id="barExit" data-topbar-entry="barExit" class="ft__er
                                 setMode(2);
                             }
                         }).element);
+                        if (hasThemeGallery(window.siyuan.config.appearance)) {
+                            window.siyuan.menus.menu.append(new MenuItem({
+                                id: "themeGallery",
+                                label: window.siyuan.languages.theme,
+                                icon: "iconSettings",
+                                click: () => {openSetting(app, "appearance");},
+                            }).element);
+                        }
                         let rect = target.getBoundingClientRect();
                         if (rect.width === 0) {
                             rect = toolbarElement.querySelector("#barMore").getBoundingClientRect();

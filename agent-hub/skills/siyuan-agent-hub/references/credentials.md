@@ -25,3 +25,9 @@ Token、ticket、授权码、原始数据库、解密材料、剪贴板内容及
 python3 scripts/issue_grant.py project-a service-check /absolute/reviewed/bin/healthcheck   --env CLOUD_AK=secret://example_personal/cloud_access_id   --env CLOUD_SK=secret://example_personal/cloud_secret   --file-env TLS_KEY_FILE=secret://example_personal/tls_private_key   --stdin-json API_TOKEN=secret://example_personal/service_key --minutes 10 --uses 2
 ```
 该命令先展示无密钥明文的操作范围，再经本机明确确认生成一次性票据。所有者将文件路径登记在 profile.vault.operations；不得输出或复制票据本身。为兼容已颁发的原生单项 v1 ticket，CLI 也支持现有 ticket。
+
+### 用途与分类
+
+`--kind text/json/binary` 仍只是存储格式。若当前任务已明确凭据用途，可用 `secret-put ... --purpose api-key` 创建时原子标记；更新已有分类需加 `--expect-classification-revision N`。不根据旧密钥名称或明文猜测，旧记录默认未分类。用途支持 unclassified、password、api-key、access-token、cloud-credential、ssh-key、tls-key、signing-key、encryption-key、database-credential、service-account、session-cookie、other。
+
+`secret-classification secret://项目/键` 查询引用的元数据；`secret-classify ... --purpose password --expect-revision N` 仅修改分类，不改凭据值/版本。若指定 `--category cat-...`，ID 必须由所有者事先登记在 profile 的 `vault.category_ids` 中；不要读取整个保险库分类目录，也不要自行扩展命名空间。分类不是授权机制，类别名称不进入模型上下文。原生所有者窗口负责创建/重命名分类和管理 VaultFill 独立集合。

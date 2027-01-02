@@ -175,7 +175,10 @@ export const loadAssets = async (appearance: Config.IAppearance) => {
         refreshMermaidTheme(document.body);
     }
     const defaultStyleElement = document.getElementById("themeDefaultStyle");
-    const defaultThemeAddress = `/appearance/themes/${data.mode === 1 ? "midnight" : "daylight"}/theme.css?v=${Constants.SIYUAN_VERSION}`;
+    // 独立分发仍沿用上游兼容版本号；内置配色修订号单独失效缓存。
+    const defaultVersion = data.lightThemes?.some(theme => theme.name === "hub-linen")
+        ? Constants.SIYUAN_VERSION + "-hub-palette-1.2.0" : Constants.SIYUAN_VERSION;
+    const defaultThemeAddress = `/appearance/themes/${data.mode === 1 ? "midnight" : "daylight"}/theme.css?v=${defaultVersion}`;
     if (pendingDefaultStyleElement && (!defaultStyleElement || !pendingDefaultStyleElement.isConnected ||
         pendingDefaultStyleElement.getAttribute("href") !== defaultThemeAddress)) {
         pendingDefaultStyleElement.onload = null;

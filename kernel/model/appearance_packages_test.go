@@ -6,6 +6,7 @@ package model
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -256,5 +257,42 @@ func TestApplyAppearanceRefreshesUnchangedPackageSelection(t *testing.T) {
 				t.Fatalf("refreshed selection was not persisted: %+v", saved.Appearance)
 			}
 		})
+	}
+}
+
+func TestAgentHubSixThemesDiscovery(t *testing.T) {
+	setupAppearancePackagesTest(t)
+	oldDistribution := util.AgentHubDistribution
+	t.Cleanup(func() { util.AgentHubDistribution = oldDistribution })
+	util.AgentHubDistribution = "1"
+	for _, settings := range []struct{ name, mode string }{
+		{"daylight", "light"}, {"hub-linen", "light"}, {"hub-glacier", "light"},
+		{"midnight", "dark"}, {"hub-nocturne", "dark"}, {"hub-forest", "dark"},
+	} {
+		manifest := fmt.Sprintf(`{"name":"%s","version":"1.2.0","frontends":["all"],"modes":["%s"],"displayName":{"default":"Preview"}}`, settings.name, settings.mode)
+		root := util.AppearancePackagePath("themes", settings.name)
+		writeAppearanceTestFile(t, filepath.Join(root, "theme.json"), manifest)
+		writeAppearanceTestFile(t, filepath.Join(root, "theme.css"), ":root { --b3-theme-primary: #126780; }")
+	}
+	writeAppearanceTestFile(t, filepath.Join(util.ThemesPath, "hub-glacier", "theme.json"), `{"name":"hub-glacier","version":"99.0.0"}`)
+	Conf.Appearance.Load().ThemeLight = "hub-glacier"
+	Conf.Appearance.Load().ThemeDark = "hub-forest"
+	LoadThemes()
+	a := Conf.Appearance.Load()
+	if a.ThemeLight != "hub-glacier" || a.ThemeDark != "hub-forest" || a.ThemeVer != "1.2.0" {
+		t.Fatalf("selected theme changed or user copy shadowed bundled: %s %s %s", a.ThemeLight, a.ThemeDark, a.ThemeVer)
+	}
+	for _, name := range []string{"daylight", "hub-linen", "hub-glacier"} {
+		if !containTheme(name, a.LightThemes) || containTheme(name, a.DarkThemes) {
+			t.Fatalf("wrong light classification: %s", name)
+		}
+	}
+	for _, name := range []string{"midnight", "hub-nocturne", "hub-forest"} {
+		if !containTheme(name, a.DarkThemes) || containTheme(name, a.LightThemes) {
+			t.Fatalf("wrong dark classification: %s", name)
+		}
+	}
+	if !containTheme("custom", a.LightThemes) || !containTheme("custom", a.DarkThemes) {
+		t.Fatal("existing third-party theme was removed")
 	}
 }

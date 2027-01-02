@@ -1,0 +1,21 @@
+{
+  "name": "hub-nocturne",
+  "author": "Agent Hub",
+  "url": "https://github.com/wangke8023/siyuan",
+  "frontends": [
+    "all"
+  ],
+  "modes": [
+    "dark"
+  ],
+  "version": "1.2.0",
+  "displayName": {
+    "default": "Nocturne",
+    "zh_CN": "深海",
+    "zh_TW": "深海",
+    "en_US": "Nocturne",
+    "zh-CN": "深海",
+    "zh-TW": "深海",
+    "en": "Nocturne"
+  }
+}

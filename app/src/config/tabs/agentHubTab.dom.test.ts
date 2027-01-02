@@ -20,6 +20,7 @@ test("Agent Hub desktop metadata-only panel works through the native IPC channel
         const modules = {
             renderer: source("./agentHubTab.ts"), escape: source("../../util/escape.ts"),
             status: source("../../../electron/ipc/agentHub.ts"), pagePaths: source("../../../electron/shared/pagePaths.ts"),
+            distribution: source("../../../electron/shared/agentHubDistribution.ts"), argv: source("../../../electron/shared/argv.ts"),
         };
         const css = compile(new URL("../../assets/scss/business/_agent-hub.scss", import.meta.url).pathname).css +
             compile(new URL("../../assets/scss/component/_button.scss", import.meta.url).pathname).css;
@@ -46,7 +47,9 @@ app.disableHardwareAcceleration();app.dock?.hide();
 const sprite=${JSON.stringify(sprite)},setup=${JSON.stringify(setup)},modules=${JSON.stringify(modules)},lang=${JSON.stringify(lang)},css=${JSON.stringify(css)},light=${JSON.stringify(light)},dark=${JSON.stringify(dark)};
 const loadModule=(text,load)=>{const result={};new Function("exports","require",text)(result,load);return result;};
 const pagePaths=loadModule(modules.pagePaths,require);
-const native=loadModule(modules.status,name=>name==="../shared/pagePaths"?pagePaths:name==="../shared/runtime"?{paths:{}}:require(name));
+const argv=loadModule(modules.argv,require);
+const distribution=loadModule(modules.distribution,name=>name==="./argv"?argv:require(name));
+const native=loadModule(modules.status,name=>name==="../shared/pagePaths"?pagePaths:name==="../shared/runtime"?{paths:{}}:name==="../shared/agentHubDistribution"?distribution:require(name));
 const base={ok:true,plaintext_output:false,key_count:2,version_count:4,browser_collections:1,browser_links:2,browser_records:3};
 let unsafe=false,reads=0,pairCalls=0,lastPairReuse,confirmations=0,ownerCalls=0,ownerConfirmations=0,server,win;
 const readStatus=async()=>{reads++;return native.parseAgentHubStatus(JSON.stringify(unsafe?{...base,unexpected:"synthetic-forbidden"}:base));};
@@ -99,7 +102,7 @@ app.whenReady().then(async()=>{
  assert.equal(await win.webContents.executeJavaScript('document.body.innerText.includes("synthetic-forbidden")'),false);assert.equal(reads,4);assert.equal(win.isVisible(),false);
  const first=win;unsafe=false;await open(440,1040,true);first.destroy();
  const narrow=await snapshot();assert.equal(narrow.visible,true);assert.ok(narrow.width<500);assert.ok(narrow.scrollWidth<=narrow.width);assert.equal(narrow.columns,1);assert.equal(narrow.status,lang.agentHubReady);assert.ok(await badgeContrast()>=4.5);
- assert.notEqual(await win.webContents.executeJavaScript('getComputedStyle(document.documentElement).getPropertyValue("--b3-theme-background").trim()'),"#fff");
+ assert.notEqual(await win.webContents.executeJavaScript('getComputedStyle(document.documentElement).getPropertyValue("--b3-theme-background").trim()'),"#ffffff");
  await win.webContents.executeJavaScript('document.querySelector("details summary").click()');await capture("agent-hub-dark-narrow.png");
  assert.equal(reads,5);assert.equal(win.isVisible(),false);
  console.log("Agent Hub actual IPC/DOM light, narrow dark, refresh denial passed");

@@ -919,7 +919,7 @@ func UninstallPackage(pkgType, packageName string) error {
 
 // isBuiltInTheme 通过包名或目录名判断是否为内置主题
 func isBuiltInTheme(name string) bool {
-	return strings.EqualFold("daylight", name) || strings.EqualFold("midnight", name)
+	return util.IsBuiltInTheme(name)
 }
 
 // isBuiltInIcon 通过包名或目录名判断是否为内置图标

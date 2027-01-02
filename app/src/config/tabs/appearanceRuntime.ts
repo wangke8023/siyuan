@@ -29,6 +29,7 @@ import {refreshDynamicIcons} from "../../emoji/dynamicIcon";
 import {closeSettingsWindow, isSettingsWindow} from "../setting/windowContext";
 import {syncAppearancePreferences} from "./appearancePreferences";
 import {syncAppearanceFontInputs} from "./appearanceFontSettings";
+import {syncThemeGallery} from "./themeGallery";
 
 /** 主题模式下拉框初值：合并 mode / modeOS */
 export const appearanceThemeModeValue = (): number =>
@@ -114,7 +115,7 @@ const applyAppearanceConfig = async (data: Config.IAppearance, refresh?: IAppear
         reactions: [{
             name: "preferences",
             changed: () => true,
-            apply: () => { syncAppearancePreferences(); },
+            apply: () => { syncAppearancePreferences(); syncThemeGallery(document, data); },
         }, {
             name: "lock-screen-wallpaper",
             changed: (old, next) => old.lockScreenWallpaper !== next.lockScreenWallpaper,

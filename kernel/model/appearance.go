@@ -165,7 +165,7 @@ func containIcon(name string, icons []*conf.AppearanceIcon) bool {
 
 // appearancePackageNames 保留内置包，并从数据目录读取第三方包，避免同名包覆盖内置资源。
 func appearancePackageNames(kind string) ([]string, error) {
-	root, names := util.ThemesPath, []string{"daylight", "midnight"}
+	root, names := util.ThemesPath, util.BuiltInThemeNames()
 	if kind == "icons" {
 		root, names = util.IconsPath, []string{"litheness"}
 	}
@@ -218,7 +218,7 @@ func LoadThemes() {
 		}
 		for _, mode := range modes {
 			t := &conf.AppearanceTheme{Name: name, Frontends: themeConf.Frontends}
-			if isBuiltInTheme(name) {
+			if isBuiltInTheme(name) && !util.IsAgentHubDistribution() {
 				t.Label = name + Conf.Language(281)
 			} else {
 				t.Label = name

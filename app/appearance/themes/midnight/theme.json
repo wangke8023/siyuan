@@ -2,11 +2,20 @@
   "name": "midnight",
   "author": "Vanessa",
   "url": "https://github.com/Vanessa219",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "frontends": [
     "all"
   ],
   "modes": [
     "dark"
-  ]
+  ],
+  "displayName": {
+    "default": "Graphite",
+    "zh_CN": "石墨",
+    "zh_TW": "石墨",
+    "en_US": "Graphite",
+    "zh-CN": "石墨",
+    "zh-TW": "石墨",
+    "en": "Graphite"
+  }
 }

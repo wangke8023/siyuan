@@ -1,30 +1,31 @@
 :root {
+    --b3-button-text-color: #79b8ff;
     /* 主色 */
-    --b3-theme-primary: #5074c0;
-    --b3-theme-primary-light: rgba(80, 116, 192, .72);
-    --b3-theme-primary-lighter: rgba(80, 116, 192, .48);
-    --b3-theme-primary-lightest: rgba(80, 116, 192, .26);
-    --b3-focus-color: rgba(137, 174, 239, .8);
-    --b3-focus-shadow-color: rgba(137, 174, 239, .3);
-    --b3-theme-secondary: #f3a92f;
-    --b3-theme-background: #1e1e1e;
-    --b3-theme-background-light: rgba(255, 255, 255, .1);
-    --b3-theme-surface: #2b2d30;
-    --b3-theme-surface-light: rgba(41, 42, 45, .86);
-    --b3-theme-surface-lighter: rgba(230, 230, 230, .1);
-    --b3-theme-error: #d23f31;
-    --b3-theme-success: #65b84d;
+    --b3-theme-primary: #75afff;
+    --b3-theme-primary-light: rgba(117, 175, 255, .67);
+    --b3-theme-primary-lighter: rgba(117, 175, 255, .38);
+    --b3-theme-primary-lightest: rgba(117, 175, 255, .20);
+    --b3-focus-color: #75afff;
+    --b3-focus-shadow-color: rgba(117, 175, 255, .28);
+    --b3-theme-secondary: #ffd087;
+    --b3-theme-background: #191b1f;
+    --b3-theme-background-light: rgba(226, 232, 241, .07);
+    --b3-theme-surface: #24282e;
+    --b3-theme-surface-light: #24282e;
+    --b3-theme-surface-lighter: #42474f;
+    --b3-theme-error: #ff8b94;
+    --b3-theme-success: #79dba5;
 
     /* 文字颜色 */
-    --b3-theme-on-primary: #fff;
-    --b3-theme-on-secondary: #fff;
-    --b3-theme-on-background: #dadada;
-    --b3-theme-on-surface: #abb1ba;
-    --b3-theme-on-surface-light: #b6bbc3;
-    --b3-theme-on-surface-lighter: #545454;
-    --b3-theme-on-error: #fff;
-    --b3-theme-primary-text: #a0bff2;
-    --b3-theme-error-text: #ff9b93;
+    --b3-theme-on-primary: #10243a;
+    --b3-theme-on-secondary: #26200f;
+    --b3-theme-on-background: #f4f5f7;
+    --b3-theme-on-surface: #b6beca;
+    --b3-theme-on-surface-light: #a8b0bc;
+    --b3-theme-on-surface-lighter: #42474f;
+    --b3-theme-on-error: #291014;
+    --b3-theme-primary-text: #79b8ff;
+    --b3-theme-error-text: #ff8b94;
 
     /* 字体 */
     --b3-font-family-emoji-reset: "Emojis Additional", "Emojis Reset";
@@ -41,36 +42,36 @@
     --b3-font-size: 14px;
 
     /* 背景 */
-    --b3-body-background: #2b2e33;
-    --b3-sidebar-background: #242426;
-    --b3-body-background-hl-opacity: 0.24;
-    --b3-body-background-hl: 219, 86%, 57%;
-    --b3-layout-space: 4px;
-    --b3-layout-space-margin: -4px;
+    --b3-body-background: #111317;
+    --b3-sidebar-background: #202329;
+    --b3-body-background-hl-opacity: .08;
+    --b3-body-background-hl: 215, 74%, 58%;
+    --b3-layout-space: 6px;
+    --b3-layout-space-margin: -6px;
 
     /* 顶部工具栏 */
-    --b3-toolbar-color: var(--b3-theme-on-surface-light);
-    --b3-toolbar-emphasis: #d5d9e0;
-    --b3-toolbar-hover: rgba(255, 255, 255, .08);
+    --b3-toolbar-color: #b6beca;
+    --b3-toolbar-emphasis: #f4f5f7;
+    --b3-toolbar-hover: rgba(226, 232, 241, .12);
     --b3-toolbar-left-mac: 74px;
 
     /* 设置 */
-    --b3-config-divider: rgba(222, 231, 245, .08);
-    --b3-config-description: #a1a8b2;
+    --b3-config-divider: rgba(226, 232, 241, .13);
+    --b3-config-description: #b6beca;
 
     /* 线条 */
     --b3-border-color: #42454a;
-    --b3-field-hover-border-color: #646b76;
-    --b3-border-radius: 6px;
-    --b3-border-radius-s: 3px;
-    --b3-border-radius-b: 12px;
+    --b3-field-hover-border-color: #a8b0bc;
+    --b3-border-radius: 8px;
+    --b3-border-radius-s: 5px;
+    --b3-border-radius-b: 14px;
 
     /* 滚动条 */
-    --b3-scroll-color: rgba(230, 230, 230, .2);
+    --b3-scroll-color: rgba(226, 232, 241, .30);
 
     /* 列表 */
-    --b3-list-hover: rgba(222, 231, 245, .08);
-    --b3-list-icon-hover: rgba(222, 231, 245, .13);
+    --b3-list-hover: rgba(226, 232, 241, .085);
+    --b3-list-icon-hover: rgba(226, 232, 241, .15);
     --b3-list-focus: var(--b3-theme-primary-lightest);
     --b3-search-mark-background: #705916;
 
@@ -113,10 +114,10 @@
     --b3-tooltips-shadow: 0 2px 8px rgba(0, 0, 0, .5);
 
     /* 为空提示 */
-    --b3-empty-color: var(--b3-theme-on-surface);
+    --b3-empty-color: #a8b0bc;
 
     /* 遮罩 */
-    --b3-mask-background: rgba(10, 10, 10, .4);
+    --b3-mask-background: rgba(0, 0, 0, .43);
 
     /* 卡片背景 */
     --b3-card-error-color: rgb(243, 153, 147);
@@ -163,39 +164,39 @@
     --b3-background-transition: background 20ms ease-in 0s;
 
     /* 高亮 */
-    --b3-highlight-color: #222;
-    --b3-highlight-background: #ffff00;
-    --b3-highlight-current-background: #ff9632;
+    --b3-highlight-color: #251f16;
+    --b3-highlight-background: #f2d684;
+    --b3-highlight-current-background: #dfb376;
 
     /* 下拉框 */
     --b3-select-arrow: url("data:image/svg+xml;utf8,<svg fill='rgba(154, 160, 166, .68)' height='24' viewBox='0 0 24 24' width='24' xmlns='http://www.w3.org/2000/svg'><path d='M7 10l5 5 5-5z'/><path d='M0 0h24v24H0z' fill='none'/></svg>") no-repeat right 2px center;
     --b3-select-background: var(--b3-select-arrow) var(--b3-theme-background);
 
     /* switch */
-    --b3-switch-background: #40454d;
-    --b3-switch-border: #717986;
-    --b3-switch-thumb: var(--b3-theme-on-surface-light);
-    --b3-switch-thumb-shadow: 0 1px 2px rgba(0, 0, 0, .28);
+    --b3-switch-background: #42474f;
+    --b3-switch-border: #a8b0bc;
+    --b3-switch-thumb: #d4d9e0;
+    --b3-switch-thumb-shadow: 0 1px 3px rgba(0, 0, 0, .25);
     --b3-switch-hover: var(--b3-list-hover);
-    --b3-switch-checked: var(--b3-theme-on-primary);
+    --b3-switch-checked: #10243a;
     --b3-switch-checked-background: var(--b3-button-background);
     --b3-switch-checked-hover: var(--b3-switch-checked);
     --b3-switch-checked-hover2: var(--b3-button-hover);
 
     /* 操作与浮层 */
-    --b3-button-background: #4873cc;
+    --b3-button-background: #75afff;
     --b3-button-white-color: #355b9f;
     --b3-button-outline-color: #91b2eb;
-    --b3-button-outline-shadow: inset 0 0 0 1px rgba(145, 178, 235, .36);
-    --b3-button-outline-hover-shadow: inset 0 0 0 1px rgba(145, 178, 235, .64);
-    --b3-button-hover: rgba(145, 178, 235, .1);
-    --b3-button-active: rgba(145, 178, 235, .17);
-    --b3-dock-shadow-color: rgba(0, 0, 0, .36);
+    --b3-button-outline-shadow: inset 0 0 0 1px #42474f;
+    --b3-button-outline-hover-shadow: inset 0 0 0 1px #75afff;
+    --b3-button-hover: rgba(117, 175, 255, .13);
+    --b3-button-active: rgba(117, 175, 255, .22);
+    --b3-dock-shadow-color: rgba(0, 0, 0, .34);
     --b3-point-shadow: inset 0 .5px .5px .5px rgba(255, 255, 255, .12), 0 3px 8px rgba(0, 0, 0, .3), 0 0 0 0 transparent;
-    --b3-dialog-shadow: 0 12px 36px rgba(0, 0, 0, .38), 0 2px 8px rgba(0, 0, 0, .2);
-    --b3-menu-shadow: 0 5px 16px rgba(0, 0, 0, .28), 0 1px 4px rgba(0, 0, 0, .16);
-    --b3-button-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 2px 4px rgba(0, 0, 0, .26);
-    --b3-button-active-shadow: inset 0 1px 3px rgba(0, 0, 0, .32);
+    --b3-dialog-shadow: 0 18px 58px rgba(0, 0, 0, .42), 0 2px 8px rgba(0, 0, 0, .15);
+    --b3-menu-shadow: 0 8px 26px rgba(0, 0, 0, .36), 0 1px 4px rgba(0, 0, 0, .16);
+    --b3-button-shadow: 0 1px 2px rgba(0, 0, 0, .12);
+    --b3-button-active-shadow: inset 0 1px 2px rgba(0, 0, 0, .20);
 
     /* 图表颜色 */
     --b3-graph-p-point: #076f7e;
@@ -222,19 +223,19 @@
     --b3-graph-hl-line: #d23f31;
 
     /* 代码片段背景 */
-    --b3-protyle-code-background: rgba(222, 231, 245, .1);
+    --b3-protyle-code-background: rgba(226, 232, 241, .10);
 
     /* 所见即所得行内元素颜色 */
     --b3-protyle-inline-strong-color: inherit;
     --b3-protyle-inline-em-color: inherit;
     --b3-protyle-inline-u-color: inherit;
     --b3-protyle-inline-s-color: inherit;
-    --b3-protyle-inline-link-color: #8ab4f8;
+    --b3-protyle-inline-link-color: #79b8ff;
     --b3-protyle-inline-mark-background: #b29100;
     --b3-protyle-inline-mark-color: var(--b3-theme-on-background);
-    --b3-protyle-inline-tag-color: #adb7c5;
-    --b3-protyle-inline-blockref-color: #bd9afa;
-    --b3-protyle-inline-fileref-color: var(--b3-theme-secondary);
+    --b3-protyle-inline-tag-color: #b6beca;
+    --b3-protyle-inline-blockref-color: #c2a5ff;
+    --b3-protyle-inline-fileref-color: #79dba5;
 
     /* PDF */
     --b3-pdf-selection: #d0e9c8;
@@ -265,21 +266,21 @@
     --b3-callout-warning: var(--b3-highlight-current-background);
 
     /* 表格 */
-    --b3-table-even-background: rgba(225, 231, 242, .075);
+    --b3-table-even-background: rgba(226, 232, 241, .055);
 
     /* 数据库 */
-    --b3-av-grid-line: rgba(225, 231, 242, .085);
+    --b3-av-grid-line: rgba(226, 232, 241, .12);
     --b3-av-gallery-shadow: 0 1px 3px rgba(0, 0, 0, .18), 0 0 0 1px var(--b3-border-color);
-    --b3-av-calendar-weekend-background: #25272a;
+    --b3-av-calendar-weekend-background: #24282e;
     --b3-av-chart-colors: #79a6f8 #5abca9 #eab06b #ac92e6 #e48691 #63b4da #a5b875 #d889ba;
 
     /* 嵌入块 */
     --b3-embed-background: transparent;
-    --b3-embed-border-color: #626872;
+    --b3-embed-border-color: #42474f;
 
     /* 引述块 */
     --b3-bq-background: transparent;
-    --b3-bq-border-color: #505660;
+    --b3-bq-border-color: #75afff;
 
     /* 父块颜色 */
     --b3-parent-background: var(--b3-theme-background);

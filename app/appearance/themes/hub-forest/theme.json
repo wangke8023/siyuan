@@ -1,0 +1,21 @@
+{
+  "name": "hub-forest",
+  "author": "Agent Hub",
+  "url": "https://github.com/wangke8023/siyuan",
+  "frontends": [
+    "all"
+  ],
+  "modes": [
+    "dark"
+  ],
+  "version": "1.2.0",
+  "displayName": {
+    "default": "Forest",
+    "zh_CN": "松林",
+    "zh_TW": "松林",
+    "en_US": "Forest",
+    "zh-CN": "松林",
+    "zh-TW": "松林",
+    "en": "Forest"
+  }
+}

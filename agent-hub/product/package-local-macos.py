@@ -140,7 +140,7 @@ def main() -> None:
         copy(frontend / name, resources / name)
     for name in ("boot", "covers", "icons", "langs", "emojis", "fonts"):
         copy(frontend / "appearance" / name, resources / "appearance" / name)
-    for name in ("daylight", "midnight"):
+    for name in ("daylight", "midnight", "hub-linen", "hub-glacier", "hub-nocturne", "hub-forest"):
         copy(frontend / "appearance/themes" / name, resources / "appearance/themes" / name)
     secure_extract(frontend / "pandoc/pandoc-darwin-arm64.zip", resources / "pandoc")
     (resources / "pandoc/bin/pandoc").chmod(0o755)

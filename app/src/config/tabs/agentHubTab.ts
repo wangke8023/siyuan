@@ -61,7 +61,7 @@ export const genAgentHubHTML = (lang: ILanguages, memoryActive: boolean, semanti
             <div class="agent-hub__card-heading">${icon("iconLock")}<h3>${escapeHtml(lang.secrets)}</h3><span class="agent-hub__badge" data-agent-hub-status role="status" aria-live="polite">${escapeHtml(lang.loading)}</span></div>
             <div class="agent-hub__metrics">${metric("keyCount", lang.agentHubKeys)}${metric("versionCount", lang.version)}</div>
             <p class="agent-hub__note">${escapeHtml(lang.agentHubVaultIsolation)}</p>
-            <div class="agent-hub__actions agent-hub__owner-actions"><span data-agent-hub-owner-status role="status" aria-live="polite"></span><button type="button" class="b3-button b3-button--outline" data-agent-hub-action="owner-vault" disabled>${icon("iconKey")}${escapeHtml(lang.manage)}</button></div>
+            <div class="agent-hub__actions agent-hub__owner-actions"><span data-agent-hub-owner-status role="status" aria-live="polite"></span><button type="button" class="b3-button b3-button--primary" data-agent-hub-action="owner-vault" disabled>${icon("iconKey")}${escapeHtml(lang.manage)}</button></div>
         </article>
         <article class="agent-hub__card agent-hub__card--wide">
             <div class="agent-hub__card-heading">${icon("iconCloud")}<h3>VaultFill</h3></div>

@@ -1,0 +1,120 @@
+// 统一六套内置主题的工作台外观。不更改第三方主题、编辑内容节点、拖放区域或窗口控件命中区。
+$hub-light: ':root[data-theme-mode="light"]:is([data-light-theme="daylight"], [data-light-theme="hub-linen"], [data-light-theme="hub-glacier"])';
+$hub-dark: ':root[data-theme-mode="dark"]:is([data-dark-theme="midnight"], [data-dark-theme="hub-nocturne"], [data-dark-theme="hub-forest"])';
+
+#{$hub-light}, #{$hub-dark} {
+  .layout__center, .layout__dockl:not(.layout--float), .layout__dockr:not(.layout--float) {
+    // 描边不占额外布局空间，保留原有拖动与缩放边界。
+    outline: 1px solid var(--b3-config-divider);
+    outline-offset: -1px;
+  }
+
+  .layout-tab-bar {
+    border-bottom-color: var(--b3-config-divider);
+
+    .item {
+      transition-property: color, background-color, box-shadow;
+      transition-duration: 120ms;
+
+      &--focus {
+        font-weight: 550;
+        box-shadow: inset 0 0 0 1px var(--b3-config-divider);
+      }
+
+      &--document-drop {
+        transition: none;
+      }
+    }
+  }
+
+  .layout__wnd--active .layout-tab-bar .item--focus {
+    background: var(--b3-theme-primary-lightest);
+    color: var(--b3-theme-primary-text);
+    box-shadow: inset 0 0 0 1px var(--b3-theme-primary-lighter);
+  }
+
+  .dock__item {
+    border-radius: 9px;
+
+    &--active {
+      box-shadow: inset 0 0 0 1px var(--b3-config-divider);
+    }
+
+    &--activefocus {
+      color: var(--b3-theme-primary-text);
+      background: var(--b3-theme-primary-lightest);
+      box-shadow: inset 0 0 0 1px var(--b3-theme-primary-lighter);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--b3-focus-color);
+      outline-offset: 1px;
+    }
+  }
+
+  .toolbar__item:not(.toolbar__item--close) {
+    transition-property: color, background-color;
+    transition-duration: 120ms;
+  }
+
+  .toolbar__text {
+    font-weight: 600;
+  }
+
+  .protyle-breadcrumb {
+    color: var(--b3-theme-on-surface);
+  }
+
+  .protyle-breadcrumb__item--active {
+    color: var(--b3-theme-on-background);
+    font-weight: 600;
+  }
+
+  .config__side .config__tab-title {
+    font-weight: 650;
+    font-size: 16px;
+    letter-spacing: -.015em;
+  }
+
+  .config__side .b3-list-item--focus {
+    color: var(--b3-theme-primary-text);
+    background-color: var(--b3-theme-primary-lightest);
+    font-weight: 600;
+  }
+
+  .config__tab-container {
+    .config-group > .config-title {
+      font-size: 16px;
+      letter-spacing: -.012em;
+    }
+
+    .config-items {
+      border: 1px solid var(--b3-config-divider);
+    }
+  }
+
+  .b3-dialog__container {
+    border: 1px solid var(--b3-config-divider);
+  }
+
+  .b3-menu {
+    border-color: var(--b3-config-divider);
+  }
+
+  .b3-dialog__header {
+    font-weight: 650;
+    letter-spacing: -.012em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #{$hub-light}, #{$hub-dark} {
+    .layout-tab-bar .item, .toolbar__item:not(.toolbar__item--close) {
+      transition-duration: 0s;
+    }
+
+    .layout__dockl, .layout__dockr, .layout__dockb {
+      transition: none;
+    }
+  }
+}

@@ -1,0 +1,183 @@
+// 内置主题的视觉预览与正式配色一一对应；展示不读取用户笔记。
+.theme-gallery {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  min-width: 0;
+  container-type: inline-size;
+
+  &__mode {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--b3-theme-on-surface);
+    margin: 0 0 8px;
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  &__card {
+    border: 1px solid var(--b3-border-color);
+    background: var(--b3-theme-background);
+    border-radius: var(--b3-border-radius);
+    color: var(--b3-theme-on-background);
+    padding: 7px;
+    display: grid;
+    gap: 7px;
+    text-align: start;
+    min-width: 0;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease;
+
+    &:hover {
+      border-color: var(--b3-theme-primary);
+    }
+
+    &[aria-pressed="true"] {
+      border-color: var(--b3-theme-primary);
+      box-shadow: 0 0 0 1px var(--b3-theme-primary) inset;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--b3-focus-color);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: .65;
+    }
+  }
+
+  &__preview {
+    // 非真实工作区快照，三个面板仅预览层级、正文与强调色。
+    display: grid;
+    grid-template-columns: 30% minmax(0, 1fr);
+    height: 66px;
+    border: 1px solid var(--theme-preview-line);
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--theme-preview-bg);
+  }
+
+  &__side {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    background: var(--theme-preview-side);
+    border-inline-end: 1px solid var(--theme-preview-line);
+    padding: 8px 4px;
+    overflow: hidden;
+  }
+
+  &__doc {
+    display: grid;
+    align-content: start;
+    gap: 7px;
+    min-width: 0;
+    padding: 9px 8px;
+  }
+
+  &__line {
+    display: block;
+    height: 3px;
+    background: var(--theme-preview-muted);
+    border-radius: 2px;
+    opacity: .55;
+
+    &--accent {
+      background: var(--theme-preview-accent);
+      opacity: 1;
+    }
+
+    &--short {
+      width: 70%;
+    }
+  }
+
+  &__title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 24px;
+    overflow-wrap: anywhere;
+
+    svg {
+      width: 14px;
+      height: 14px;
+      color: var(--b3-theme-primary-text);
+      flex-shrink: 0;
+      visibility: hidden;
+    }
+  }
+
+  &__card[aria-pressed="true"] &__title svg {
+    visibility: visible;
+  }
+}
+
+@container (max-width: 355px) {
+  .theme-gallery__row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-gallery__card {
+    transition: none;
+  }
+}
+
+.theme-gallery__card[data-theme-name="daylight"] {
+  --theme-preview-bg: #ffffff;
+  --theme-preview-side: #f2f3f6;
+  --theme-preview-line: #d8dce3;
+  --theme-preview-muted: #4f5968;
+  --theme-preview-accent: #0064cc;
+}
+
+.theme-gallery__card[data-theme-name="hub-linen"] {
+  --theme-preview-bg: #fffdf8;
+  --theme-preview-side: #f1e8dc;
+  --theme-preview-line: #d9cabb;
+  --theme-preview-muted: #625347;
+  --theme-preview-accent: #924a2b;
+}
+
+.theme-gallery__card[data-theme-name="hub-glacier"] {
+  --theme-preview-bg: #fafdff;
+  --theme-preview-side: #e8f1f5;
+  --theme-preview-line: #c8dbe5;
+  --theme-preview-muted: #415d69;
+  --theme-preview-accent: #126780;
+}
+
+.theme-gallery__card[data-theme-name="midnight"] {
+  --theme-preview-bg: #191b1f;
+  --theme-preview-side: #202329;
+  --theme-preview-line: #42474f;
+  --theme-preview-muted: #b6beca;
+  --theme-preview-accent: #75afff;
+}
+
+.theme-gallery__card[data-theme-name="hub-nocturne"] {
+  --theme-preview-bg: #111a29;
+  --theme-preview-side: #162237;
+  --theme-preview-line: #394b65;
+  --theme-preview-muted: #bac9e1;
+  --theme-preview-accent: #89a6ff;
+}
+
+.theme-gallery__card[data-theme-name="hub-forest"] {
+  --theme-preview-bg: #14201d;
+  --theme-preview-side: #1b2924;
+  --theme-preview-line: #3b5148;
+  --theme-preview-muted: #bed1c7;
+  --theme-preview-accent: #80d7b3;
+}

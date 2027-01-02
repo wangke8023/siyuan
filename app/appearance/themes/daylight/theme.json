@@ -2,11 +2,20 @@
   "name": "daylight",
   "author": "Vanessa",
   "url": "https://github.com/Vanessa219",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "frontends": [
     "all"
   ],
   "modes": [
     "light"
-  ]
+  ],
+  "displayName": {
+    "default": "Porcelain",
+    "zh_CN": "瓷白",
+    "zh_TW": "瓷白",
+    "en_US": "Porcelain",
+    "zh-CN": "瓷白",
+    "zh-TW": "瓷白",
+    "en": "Porcelain"
+  }
 }

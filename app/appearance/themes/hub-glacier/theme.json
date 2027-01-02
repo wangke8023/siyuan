@@ -1,0 +1,21 @@
+{
+  "name": "hub-glacier",
+  "author": "Agent Hub",
+  "url": "https://github.com/wangke8023/siyuan",
+  "frontends": [
+    "all"
+  ],
+  "modes": [
+    "light"
+  ],
+  "version": "1.2.0",
+  "displayName": {
+    "default": "Glacier",
+    "zh_CN": "冰蓝",
+    "zh_TW": "冰藍",
+    "en_US": "Glacier",
+    "zh-CN": "冰蓝",
+    "zh-TW": "冰藍",
+    "en": "Glacier"
+  }
+}
