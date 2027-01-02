@@ -15,6 +15,7 @@ def adapter_source(runtime:Path,state:Path):
     return (f'''# Generated owner-local Agent Hub adapter. No fallback to legacy data.
 import sys
 from pathlib import Path
+sys.dont_write_bytecode=True
 sys.path.insert(0, {str(runtime)!r})
 from secure_vault import AgentVault, VaultError, MAX_BYTES, parse_ref
 from hubctl import main as _main, bindings

@@ -33,4 +33,12 @@ class TestCompat(unittest.TestCase):
             self.assertFalse(pathlib.Path(path_record.read_text()).exists())
             result=subprocess.run(cmd+['run','--file-env','FILE=secret://fixture/missing','--',sys.executable,'-c','raise AssertionError("must not run")'],capture_output=True)
             self.assertNotEqual(result.returncode,0);self.assertNotIn(b'must not run',result.stdout+result.stderr)
+    def test_signed_runtime_style_import_never_creates_bytecode(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base=pathlib.Path(folder);state=base/'vault';v=AgentVault(state,create=True);v.close()
+            runtime=base/'runtime';shutil.copytree(pathlib.Path(__file__).resolve().parents[1]/'agent_hub',runtime,ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+            entry=base/'vault.py';entry.write_bytes(adapter_source(runtime,state));entry.chmod(0o600)
+            r=subprocess.run([sys.executable,str(entry),'doctor'],capture_output=True,check=True)
+            self.assertTrue(json.loads(r.stdout)['ok'])
+            self.assertFalse((runtime/'__pycache__').exists())
 if __name__=='__main__':unittest.main()

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Actual installed SiYuan kernel + synthetic independent workspace/vault. No live profile."""
 import hashlib,json,os,pathlib,secrets,socket,subprocess,sys,tempfile,time,urllib.request
+sys.dont_write_bytecode=True
 os.umask(0o077)
 from pathlib import Path
 SKILL=Path(__file__).resolve().parents[1]

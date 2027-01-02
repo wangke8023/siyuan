@@ -4,6 +4,8 @@ from __future__ import annotations
 import argparse, base64, datetime as dt, hashlib, html, json, os, re, secrets, stat, subprocess, sys, time
 from pathlib import Path
 import urllib.request, urllib.error, urllib.parse
+# Never write Python bytecode into a signed Agent Hub application bundle.
+sys.dont_write_bytecode=True
 
 ID=re.compile(r'^[0-9]{14}-[a-z0-9]{7}$')
 NAME=re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}$')
