@@ -22,6 +22,9 @@ class HubError(Exception):
  def __init__(self, code): self.code=code
 def fail(code): raise HubError(code)
 def digest(x): return hashlib.sha256(x.encode() if isinstance(x,str) else x).hexdigest()
+def source_digest(snapshot):
+ # HEAD is provenance; identical verified bytes remain valid after commit.
+ return digest(json.dumps({k:snapshot[k] for k in ('schema','profile','files','tree_guard','tree')},sort_keys=True,ensure_ascii=False,separators=(',',':')))
 def checked_text(x,maxlen=8192):
  if not isinstance(x,str) or not x.strip() or len(x.encode())>maxlen or '\0' in x: fail('invalid_text')
  if any(p.search(x) for p in SECRET_PATTERNS): fail('possible_secret_refused')
@@ -57,7 +60,8 @@ def opid():
 class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,*args,**kw): fail('redirect_refused')
 class Hub:
- def __init__(self,profile,config_dir):
+ def __init__(self,profile,config_dir,read_deadline=None):
+  self.read_deadline=read_deadline
   if not NAME.fullmatch(profile): fail('invalid_profile')
   self.profile=profile
   base=Path(config_dir).expanduser().absolute()
@@ -97,13 +101,14 @@ class Hub:
   if not isinstance(registry,dict) or len(registry)>30:fail('invalid_kernel_registration')
   matches=[]
   for pid,port in registry.items():
+   self.time_left()
    if not str(pid).isdigit() or not str(port).isdigit() or not 1<=int(port)<=65535:continue
    try:
     if sys.platform=='darwin':
-     command=subprocess.check_output(['/bin/ps','-p',str(pid),'-o','comm='],stderr=subprocess.DEVNULL,timeout=3).decode().strip()
+     command=subprocess.check_output(['/bin/ps','-p',str(pid),'-o','comm='],stderr=subprocess.DEVNULL,timeout=self.time_left(3)).decode().strip()
      if Path(command).resolve()!=exe:continue
      # Prove the registered process actually owns the listener; stale PID/port entries denied.
-     subprocess.check_output(['/usr/sbin/lsof','-a','-p',str(pid),'-iTCP:'+str(port),'-sTCP:LISTEN','-Fp'],stderr=subprocess.DEVNULL,timeout=4)
+     subprocess.check_output(['/usr/sbin/lsof','-a','-p',str(pid),'-iTCP:'+str(port),'-sTCP:LISTEN','-Fp'],stderr=subprocess.DEVNULL,timeout=self.time_left(4))
     elif sys.platform.startswith('linux'):
      if Path('/proc',str(pid),'exe').resolve(strict=True)!=exe:continue
      # Explicitly use fixed endpoint on hosts where listener identity cannot be checked.
@@ -115,11 +120,16 @@ class Hub:
    except (OSError,subprocess.SubprocessError,HubError):continue
   if len(matches)!=1:fail('registered_kernel_missing_or_ambiguous')
   self.base=matches[0]
+ def time_left(self,default=12):
+  if self.read_deadline is None:return default
+  left=self.read_deadline-time.monotonic()
+  if left<=0:fail('recall_time_budget_exceeded')
+  return min(default,max(.05,left))
  def api(self, route, data):
   raw=json.dumps(data,ensure_ascii=False).encode()
   req=urllib.request.Request(self.base+route,raw,{'Authorization':'Token '+self.token,'Content-Type':'application/json'},method='POST')
   try:
-   with self.opener.open(req,timeout=12) as r:
+   with self.opener.open(req,timeout=self.time_left(12)) as r:
     if r.status!=200: fail('api_refused')
     b=r.read(4*LIMIT+1)
   except (OSError,urllib.error.URLError,urllib.error.HTTPError): fail('api_unavailable_or_refused')
@@ -165,6 +175,7 @@ class Hub:
   if type(tree_guard) is not bool or not isinstance(paths,list) or not 1<=len(paths)<=64 or len(set(paths))!=len(paths):fail('invalid_source_dependencies')
   hashes={};remaining=32*LIMIT
   for rel in sorted(paths):
+   self.time_left()
    if not isinstance(rel,str) or len(rel)>512:fail('invalid_source_dependency')
    rp=Path(rel)
    from git_index import denied
@@ -187,7 +198,7 @@ class Hub:
    except OSError:fail('source_missing_or_unavailable')
   commit=None;tree=None;all_paths=None
   def git(*args):
-   p=subprocess.run(['git','-C',str(self.root),*args],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=8,check=True)
+   p=subprocess.run(['git','-C',str(self.root),*args],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=self.time_left(8),check=True)
    if len(p.stdout)>4*LIMIT:fail('source_tree_budget_exceeded')
    return p.stdout
   from git_index import inside,IndexErrorState
@@ -216,6 +227,7 @@ class Hub:
    code_suffixes=CODE_SUFFIXES;names=NAMES
    manifests=[];budget=256*LIMIT;deadline=time.monotonic()+15
    for rel in sorted(all_paths):
+    self.time_left()
     rp=Path(rel)
     if rp.is_absolute() or '..' in rp.parts:fail('source_tree_path_denied')
     if denied(rel,True):continue
@@ -235,6 +247,7 @@ class Hub:
       else:
        hasher=hashlib.sha256();n=0
        for buf in iter(lambda:f.read(65536),b''):
+        self.time_left()
         n+=len(buf)
         if n>st.st_size or time.monotonic()>deadline:fail('source_tree_changed_or_budget')
         hasher.update(buf)
@@ -309,15 +322,23 @@ class Hub:
   self.check_notebooks();q=checked_text(q,512);box=box or self.knowledge
   res=self.api('/api/search/fullTextSearchBlock',{'query':q,'method':0,'notebook':box,'page':1,'pageSize':limit,'mergeDatabaseMirrors':False})
   if not isinstance(res,dict):fail('invalid_search_response')
-  out=[];fresh_cache={}
+  out=[];fresh_cache={};untrusted_roots={}
   for x in res.get('blocks',[]) or []:
+   if self.read_deadline is not None and time.monotonic()>=self.read_deadline:return {'records':out[:limit],'incomplete':True,'reason':'recall_time_budget_exceeded'}
    if x.get('box')!=box:continue
    try:
     i=identifier(x['id']); root=identifier(x['rootID'])
     self.check_block(i,box)
     if box==self.knowledge:
-     if root not in fresh_cache:fresh_cache[root]=self.doc_freshness(root,self.block(root,box))
+     if root not in fresh_cache:
+      raw_root=self.block(root,box)
+      fresh_cache[root]=self.doc_freshness(root,raw_root)
+      from context import suspicious
+      untrusted_roots[root]=suspicious(raw_root)
      freshness=fresh_cache[root]
+     if untrusted_roots.get(root):
+      if not any(r.get('root_id')==root for r in out):out.append({'id':root,'root_id':root,'citation':'siyuan://blocks/'+root,'freshness':freshness,'text_withheld':True,'reason':'instruction_like_reference_review_manually'})
+      continue
     else:
      state=self.attrs(root,self.inbox).get('custom-agenthub-candidate-state','pending')
      if state!='pending':continue
@@ -344,7 +365,7 @@ class Hub:
   return {**result,'text':checked_text(body,32768)}
  def save_doc(self,entry,proposal=False):
   self.check_notebooks()
-  allowed={'operation_id','title','category','content','source','verification','applicability','supersedes','source_dependencies','tree_guard','source_noncode_reason'}
+  allowed={'operation_id','title','category','content','source','verification','applicability','supersedes','source_dependencies','tree_guard','source_noncode_reason','expected_source_digest'}
   if set(entry)-allowed:fail('unknown_input_field')
   i=identifier(entry.get('operation_id')); title=checked_text(entry.get('title'),256)
   cat=entry.get('category')
@@ -368,8 +389,14 @@ class Hub:
   elif entry.get('tree_guard'):fail('source_dependencies_required')
   elif self.root is not None and not proposal:
    checked_text(entry.get('source_noncode_reason'),512)
-  # Stable operation ID and content digest enable retry verification, not destructive upsert.
-  fingerprint=digest(json.dumps([title,cat,body,src,evidence,applies,supersedes,self.profile,proposal,dependencies,entry.get('tree_guard',False),entry.get('source_noncode_reason')],ensure_ascii=False,separators=(',',':')))
+  expected=entry.get('expected_source_digest')
+  if expected is not None:
+   rev(expected)
+   if snapshot is None or source_digest(snapshot)!=expected:fail('verified_source_changed')
+  # Preserve the original receipt for requests without an expected source digest.
+  receipt=[title,cat,body,src,evidence,applies,supersedes,self.profile,proposal,dependencies,entry.get('tree_guard',False),entry.get('source_noncode_reason')]
+  if expected is not None:receipt.append(expected)
+  fingerprint=digest(json.dumps(receipt,ensure_ascii=False,separators=(',',':')))
   marker='AgentHub receipt '+fingerprint
   doc='\n\n'.join([marker,'类别：'+cat,'状态：'+('待确认（不可自动注入）' if proposal else '已整理；以验证证据为准'),'内容：\n'+body,'来源：\n'+src,'验证：\n'+evidence,'适用/失效条件：\n'+applies,'替代记录：'+(supersedes or '无')])
   if snapshot is not None:
@@ -439,6 +466,7 @@ class Hub:
   self.memory_ready();q=checked_text(q,512)
   found=[];partial=False
   for off in range(0,1000,100):
+   if self.read_deadline is not None and time.monotonic()>=self.read_deadline:return {'records':found,'incomplete':True,'reason':'recall_time_budget_exceeded'}
    d=self.api('/api/ai/memory/list',{'query':q,'offset':off,'limit':100})
    rows=d.get('records') or []
    if d.get('errors'):partial=True
@@ -554,9 +582,11 @@ def parser():
  s=p.add_subparsers(dest='cmd',required=True)
  s.add_parser('doctor');s.add_parser('new-id');r=s.add_parser('reconcile');r.add_argument('--limit',type=int,default=40);r=s.add_parser('source-guard');r.add_argument('--limit',type=int,default=200);v=r.add_mutually_exclusive_group();v.add_argument('--git-index',action='store_true',help='Verify staged bytes for Git commit');v.add_argument('--working-tree',action='store_true',help='Verify current editing files only')
  for cmd in ('recall','task-start','knowledge-search','memory-search','memory-inbox-search'):
-  z=s.add_parser(cmd);z.add_argument('query');z.add_argument('--limit',type=int,default=12)
+  z=s.add_parser(cmd);z.add_argument('query');z.add_argument('--limit',type=int,default=6 if cmd in ('recall','task-start') else 12)
+  if cmd in ('recall','task-start'):z.add_argument('--budget',type=int,default=8192)
+  if cmd=='task-start':z.add_argument('--audit',action='store_true')
  z=s.add_parser('knowledge-read');z.add_argument('id')
- for cmd in ('knowledge-save','memory-propose','memory-confirm','task-finish'):s.add_parser(cmd)
+ for cmd in ('knowledge-save','memory-propose','memory-confirm','task-finish','source-capture'):s.add_parser(cmd)
  z=s.add_parser('secret-describe');z.add_argument('ref')
  z=s.add_parser('secret-put');z.add_argument('ref');source=z.add_mutually_exclusive_group(required=True);source.add_argument('--file');source.add_argument('--clipboard',action='store_true');source.add_argument('--stdin',action='store_true');z.add_argument('--kind',choices=['text','json','binary'],default='text');z.add_argument('--expect-version',type=int,default=0);z.add_argument('--expires-at',type=int)
  z=s.add_parser('secret-run');z.add_argument('operation')
@@ -566,7 +596,17 @@ def main():
  try:
   if a.cmd=='new-id':out={'operation_id':opid()}
   else:
-   h=Hub(a.profile,a.config_dir)
+   compact=a.cmd in ('recall','task-start')
+   if compact:
+    from context import pack
+    checked_text(a.query,512)
+    if not 2048<=a.budget<=16384 or not 1<=a.limit<=12:fail('invalid_context_budget_or_limit')
+   try:h=Hub(a.profile,a.config_dir,read_deadline=time.monotonic()+15 if compact else None)
+   except Exception as e:
+    if not compact:raise
+    reason=e.code if isinstance(e,HubError) else type(e).__name__
+    unavailable={'records':[],'unavailable':True,'reason':reason,'incomplete':True}
+    print(json.dumps(pack(unavailable,unavailable,a.budget),ensure_ascii=False,separators=(',',':')));return 0
    lock=None
    if a.cmd in ('knowledge-save','memory-propose','memory-confirm','task-finish'):
     import fcntl
@@ -598,17 +638,26 @@ def main():
     elif a.cmd=='memory-inbox-search':out=h.search(a.query,a.limit,h.inbox);out['candidate_only']=True
     elif a.cmd=='memory-search':out=h.mem_list(a.query,a.limit)
     else:
-     out={'knowledge':h.search(a.query,a.limit)}
-     try:out['memory']=h.mem_list(a.query,a.limit)
-     except HubError as e:out['memory']={'unavailable':True,'reason':e.code,'incomplete':True}
-     if a.cmd=='task-start' and h.root:out['maintenance']=h.reconcile(40)
+     from context import pack
+     def read_or_degrade(fn):
+      try:return fn()
+      except Exception as e:return {'records':[],'unavailable':True,'reason':e.code if isinstance(e,HubError) else type(e).__name__,'incomplete':True}
+     knowledge=read_or_degrade(lambda:h.search(a.query,a.limit))
+     memory=read_or_degrade(lambda:h.mem_list(a.query,min(a.limit,4)))
+     audit=read_or_degrade(lambda:h.reconcile(40)) if a.cmd=='task-start' and a.audit and h.root else None
+     out=pack(knowledge,memory,a.budget,audit)
+   elif a.cmd=='source-capture':
+    h.check_notebooks();d=json_input()
+    if set(d)!={'source_dependencies','tree_guard'}:fail('invalid_capture_fields')
+    snap=h.source_snapshot(d['source_dependencies'],d['tree_guard'])
+    out={'ok':True,'source_digest':source_digest(snap),'git_commit':snap.get('git_commit'),'files':list(snap['files']),'tree_guard':snap['tree_guard']}
    elif a.cmd=='knowledge-read':out=h.read(a.id)
    elif a.cmd=='knowledge-save':out=h.save_doc(json_input())
    elif a.cmd=='memory-propose':out=h.save_doc(json_input(),True)
    elif a.cmd=='memory-confirm':out=h.memory_write(json_input())
    elif a.cmd=='task-finish':out=h.task_finish(json_input())
    else:out=h.secret_command(a)
-  print(json.dumps(out,ensure_ascii=False));return 0 if out.get('ok',True) else 1
+  print(json.dumps(out,ensure_ascii=False,separators=(',',':')) if a.cmd in ('recall','task-start') else json.dumps(out,ensure_ascii=False));return 0 if out.get('ok',True) else 1
  except HubError as e:print(json.dumps({'ok':False,'error':e.code}));return 1
  except Exception as e:print(json.dumps({'ok':False,'error':type(e).__name__}));return 1
 if __name__=='__main__':sys.exit(main())

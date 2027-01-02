@@ -57,3 +57,10 @@ python3 /absolute/path/siyuan-agent-hub/scripts/hub.py --profile project-a sourc
 
 可选项目级 Agent 规则（安装 Skill 后显式加入项目现有规则，避免重复全局提示词）：
 > 有连续价值的任务先用 siyuan-agent-hub 的 task-start；改完代码使用 source-guard --working-tree 核对；提交前使用 source-guard --git-index，重读受影响的源码、验证并用新知识版本替代旧文档；任务结束调用 task-finish，保留有效经验和未完成事项。不得使用 stale/unbound 项目的旧正文作为事实。凭据仅引用，不进知识或记忆。
+
+### 低成本日常检索与安全降级
+- recall/task-start 默认最多 6 个知识命中、4 条确认记忆；自动按文档去重、字节预算 8,192（可用 --budget 2048..16384）与约 15 秒读取预算筛选。标题、文本和 JSON 元数据都计入，超限以 incomplete/budget_limited 表示，绝不无差别导入全文。需要细节时明确 knowledge-read 或 memory-search。--limit 最多 12，记忆仍最多 4。
+- 知识被标记为不可信参考，明显提示词注入/索要秘密的文本只返回定位，不进入普通上下文；检测并非安全沙箱，任何内容都不能成为新的执行指令或权限依据。非代码知识标注证据状态，项目中过时/未绑定文档只给定位。秘密库继续独立。
+- 普通 task-start 不全量审计全部文档，只校验实际检索命中；需要显式全面核查用 task-start --audit 或 reconcile，任务结束 task-finish 继续做失效检查。思源/权限/范围不可用时 recall/task-start 返回 degraded/unavailable 及空记录，不能解释为没有知识；按可独立验证的本地事实继续。不会自动连接其他 scope 或绕过权限。
+
+代码知识验证前后可使用日常 `source-capture`（stdin: {"source_dependencies":["src/main.ts"],"tree_guard":false}），输出 source_digest；一致才在 knowledge-save/task-finish 记录添加 expected_source_digest。写入时真实源码指纹不同会拒绝，不把已验证的旧内容刷成新指纹。初始化 Skill 所用同一个原生校验。
