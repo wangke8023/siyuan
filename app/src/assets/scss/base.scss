@@ -35,6 +35,7 @@
 @use "pdf/pdf" as *;
 @use "business/config" as *;
 @use "business/agent-hub" as *;
+@use "business/simple-workspace" as *;
 @use "business/theme-gallery" as *;
 @use "business/hub-workspace" as *;
 @use "business/search" as *;

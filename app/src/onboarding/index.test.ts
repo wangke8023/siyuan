@@ -22,6 +22,7 @@ const setup = ({mobile = true, documentImportExport = true, chooseAppearance = f
         setTimeout: (callback: () => void) => callback(),
     });
     const entries: string[] = [];
+    const automaticDesktopOpens: {id: string; onboardingAutoOpen?: boolean}[] = [];
     const dialogs: DialogFixture[] = [];
     let desktopCard: Surface;
     let finishDocument: (opened: boolean) => void;
@@ -86,7 +87,7 @@ const setup = ({mobile = true, documentImportExport = true, chooseAppearance = f
         }},
         fetchPost: (url: string) => entries.push(url), getHostCapabilities: () => ({documentImportExport}),
         isPaidUser: () => window.siyuan.user, getAllTabs: (): [] => [], parseUriInfo: () => ({}),
-        openFileById: async ({id}: {id: string}) => { entries.push(id); },
+        openFileById: async (request: {id: string; onboardingAutoOpen?: boolean}) => { entries.push(request.id); automaticDesktopOpens.push(request); },
         openMobileFileById: (_app: App, id: string) => new Promise<boolean>(resolve => {
             entries.push(id);
             finishDocument = resolve;
@@ -109,7 +110,7 @@ const setup = ({mobile = true, documentImportExport = true, chooseAppearance = f
     }).outputText;
     runInNewContext(script, {exports: api, require: () => dependencies, window, document, console});
     const tick = () => new Promise<void>(resolve => setImmediate(resolve));
-    return {api, app, config, entries, dialogs, window, tick, card: () => desktopCard,
+    return {api, app, config, entries, dialogs, window, tick, automaticDesktopOpens, card: () => desktopCard,
         openInitial: async () => { api.openMobileOnboarding(app); finishDocument(true); await tick(); },
         openAppearance: async () => {
             if (mobile) {
@@ -255,4 +256,12 @@ test("the welcome actions stay available without offering appearance on existing
     const f = setup({mobile: false, newUser: false});
     f.api.openDesktopOnboarding(f.app);
     assert.equal(f.card(), undefined);
+});
+
+test("legacy desktop onboarding explicitly marks only its automatic sample open", () => {
+    const desktop=setup({mobile:false});
+    desktop.api.openDesktopOnboarding(desktop.app);
+    assert.equal(desktop.automaticDesktopOpens.length,1);
+    assert.equal(desktop.automaticDesktopOpens[0].id,"doc");
+    assert.equal(desktop.automaticDesktopOpens[0].onboardingAutoOpen,true);
 });

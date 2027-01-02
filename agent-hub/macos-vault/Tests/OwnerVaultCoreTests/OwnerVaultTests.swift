@@ -62,6 +62,58 @@ final class OwnerVaultTests: XCTestCase {
             let p=Process();p.executableURL=python;p.arguments=["-B","-c","import sys;from pathlib import Path;sys.path.insert(0,sys.argv[1]);from secure_vault import AgentVault;v=AgentVault(Path(sys.argv[2]));assert v.classification('secret://fixture/owner-test')['purpose']=='api-key';assert v.list_categories()[0]['name']=='Renamed synthetic';v.close()",source.path,vault.directory.path];p.standardOutput=FileHandle.nullDevice;p.standardError=FileHandle.nullDevice;try p.run();p.waitUntilExit();XCTAssertEqual(p.terminationStatus,0)
         }
     }
+    func testClassificationPartialSaveRepairWithoutVersionIncrease() throws {
+        let (dir,vault,_)=try makeFixture()
+        let requestedCategory="cat-00000000-0000-4000-8000-000000000001"
+        let payload=Data("synthetic-new-credential".utf8)
+        // Exercise the exact post-auth sequence used by OwnerView.save, but
+        // with a valid-looking category ID absent from this isolated database.
+        let saved=try vault.saveAfterOwnerAuthentication(namespace:"fixture",name:"new-secret",value:payload,kind:"text",expectedVersion:0,expires:nil)
+        var classificationFailed=false
+        do {try vault.classifyAfterOwnerAuthentication(saved,purpose:"api-key",categoryID:requestedCategory)}
+        catch {classificationFailed=true}
+        XCTAssertTrue(classificationFailed)
+        let pending=try XCTUnwrap(vault.list(query:saved.namespace+"/"+saved.name).first)
+        XCTAssertEqual(pending.id,saved.id);XCTAssertEqual(pending.version,1)
+        XCTAssertEqual(pending.purpose,"unclassified");XCTAssertNil(pending.categoryID)
+        XCTAssertEqual(try vault.readAfterOwnerAuthentication(pending),payload)
+        let replacement=try vault.saveCategoryAfterOwnerAuthentication(name:"Synthetic replacement")
+        // Exercise OwnerView.classify (Edit Classification) independently of save.
+        try vault.classifyAfterOwnerAuthentication(pending,purpose:"api-key",categoryID:replacement.id)
+        let repaired=try XCTUnwrap(vault.list(query:saved.namespace+"/"+saved.name).first)
+        XCTAssertEqual(repaired.version,1);XCTAssertEqual(repaired.classificationRevision,1)
+        XCTAssertEqual(repaired.categoryID,replacement.id);XCTAssertEqual(repaired.purpose,"api-key")
+        XCTAssertEqual(try vault.readAfterOwnerAuthentication(repaired),payload)
+        var db:OpaquePointer?;XCTAssertEqual(sqlite3_open_v2(dir.appendingPathComponent("vault.sqlite3").path,&db,SQLITE_OPEN_READONLY,nil),SQLITE_OK);defer{sqlite3_close(db)}
+        var stmt:OpaquePointer?;XCTAssertEqual(sqlite3_prepare_v2(db,"SELECT COUNT(*) FROM credential_versions WHERE namespace='fixture' AND secret_key='new-secret'",-1,&stmt,nil),SQLITE_OK);defer{sqlite3_finalize(stmt)}
+        XCTAssertEqual(sqlite3_step(stmt),SQLITE_ROW);XCTAssertEqual(sqlite3_column_int(stmt,0),1)
+    }
+    func testIsolatedActualBrowserFixtureRename() throws {
+        let env=ProcessInfo.processInfo.environment
+        guard let path=env["SYNTHETIC_BROWSER_HUB_STATE"],let id=env["SYNTHETIC_BROWSER_CATEGORY"] else{throw XCTSkip("Opt-in synthetic dual-browser bridge fixture")}
+        let dir=URL(fileURLWithPath:path).standardizedFileURL
+        let scratch=dir.deletingLastPathComponent()
+        guard dir.lastPathComponent=="hub",scratch.lastPathComponent.hasPrefix("vf-stable-dual-"),
+            try String(contentsOf:scratch.appendingPathComponent("synthetic-fixture-marker"),encoding:.utf8)=="isolated-browser-test-only" else{throw XCTSkip("Synthetic fixture guard")}
+        let vault=OwnerVault(directory:dir)
+        let collection=try XCTUnwrap(vault.listBrowserCategoryCollections().first)
+        let category=try XCTUnwrap(collection.categories.first{$0.id==id})
+        XCTAssertEqual(category.recordCount,1)
+        try vault.renameBrowserCategoryAfterOwnerAuthentication(collection:collection,category:category,name:"Synthetic renamed in SiYuan")
+        let reloaded=try XCTUnwrap(vault.listBrowserCategoryCollections().first)
+        let renamed=try XCTUnwrap(reloaded.categories.first{$0.id==id})
+        XCTAssertEqual(renamed.name,"Synthetic renamed in SiYuan");XCTAssertEqual(renamed.recordCount,1)
+        XCTAssertEqual(reloaded.revision,collection.revision+1)
+        let website=try XCTUnwrap(reloaded.categories.first{$0.id=="website"})
+        XCTAssertEqual(website.recordCount,1)
+        try vault.renameBrowserCategoryAfterOwnerAuthentication(collection:reloaded,category:website,name:"Synthetic Website in SiYuan")
+        let latest=try XCTUnwrap(vault.listBrowserCategoryCollections().first)
+        XCTAssertEqual(latest.categories.first{$0.id=="website"}?.name,"Synthetic Website in SiYuan")
+        XCTAssertEqual(latest.categories.first{$0.id=="website"}?.recordCount,1)
+        XCTAssertEqual(latest.categories.first{$0.id==id}?.recordCount,1)
+        XCTAssertEqual(latest.revision,collection.revision+2)
+
+    }
     func testNewCredentialExpiryAndQuery() throws {
         let (_,vault,_)=try makeFixture();let future=Int64(Date().timeIntervalSince1970)+3600
         let item=try vault.saveAfterOwnerAuthentication(namespace:"fixture",name:"with-expiry",value:Data("{\"synthetic\":true}".utf8),kind:"json",expectedVersion:0,expires:future)

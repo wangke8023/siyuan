@@ -1,96 +1,257 @@
+// An Apple Settings-style grouped pane: tasks stay visible, implementation
+// details live in a single native details disclosure. Theme tokens support all
+// six built-in light/dark palettes without hard-coded surfaces.
 .agent-hub {
   color: var(--b3-theme-on-background);
-  display: grid;
-  gap: 22px;
-  padding-bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 760px;
+  padding: 8px 0 28px;
+  margin-inline: auto;
   container-type: inline-size;
-
-  &__header, &__heading, &__card-heading, &__capability {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
+  min-width: 0;
 
   &__header {
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    padding: 4px 0 18px;
-    border-bottom: 1px solid var(--b3-config-divider);
+    padding: 2px 2px 0;
+    min-width: 0;
   }
 
   &__heading {
-    flex: 1 1 240px;
-    min-width: 0;
-
-    > svg {
-      width: 48px;
-      height: 48px;
-      color: var(--b3-theme-primary);
-      padding: 11px;
-      box-sizing: border-box;
-      background: var(--b3-theme-primary-lightest);
-      border-radius: var(--b3-border-radius-b);
-      flex-shrink: 0;
-    }
-
     h2 {
       margin: 0;
-      font-size: clamp(24px, 5vw, 32px);
-      line-height: 1.3;
-      letter-spacing: -.025em;
-      font-weight: 700;
+      font-size: 1.65rem;
+      font-weight: 650;
+      letter-spacing: -.023em;
+      line-height: 1.28;
     }
 
     p {
       color: var(--b3-theme-on-surface);
-      margin: 4px 0 0;
-      font-size: 13px;
-      line-height: 1.5;
+      margin: 7px 0 0;
+      font-size: 0.875rem;
+      line-height: 1.55;
     }
   }
 
-  &__grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+  &__section {
+    min-width: 0;
+
+    > h3 {
+      margin: 0 0 9px;
+      padding-inline: 3px;
+      font-weight: 620;
+      font-size: .87rem;
+      line-height: 1.45;
+      color: var(--b3-theme-on-surface);
+    }
   }
 
-  &__card {
-    border: 1px solid var(--b3-config-divider, var(--b3-border-color));
+  &__group, &__advanced {
     background: var(--b3-theme-surface);
-    border-radius: var(--b3-border-radius-b);
-    padding: 20px;
+    border: 1px solid var(--b3-config-divider, var(--b3-border-color));
+    border-radius: 12px;
+    min-width: 0;
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 13px;
+    min-width: 0;
+    padding: 18px;
+    position: relative;
+
+    & + &::before {
+      content: "";
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline: 63px 18px;
+      height: 1px;
+      background: var(--b3-config-divider, var(--b3-border-color));
+    }
+  }
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    flex-shrink: 0;
+    background: var(--b3-theme-primary-lightest);
+    color: var(--b3-theme-primary);
+
+    svg {
+      width: 19px;
+      height: 19px;
+    }
+  }
+
+  &__row-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 4px;
+
+    h4, strong {
+      margin: 0;
+      overflow-wrap: anywhere;
+      font-weight: 620;
+      font-size: .98rem;
+      line-height: 1.4;
+    }
+
+    p, > span {
+      margin: 0;
+      color: var(--b3-theme-on-surface);
+      font-size: .82rem;
+      font-weight: 400;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__button.b3-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: var(--b3-theme-on-background);
+    border: 1px solid var(--b3-border-color);
+    border-radius: 7px;
+    min-height: 32px;
+    height: auto;
+    max-width: 100%;
+    padding: 6px 10px;
+    background-color: var(--b3-theme-background);
+    font-size: .81rem;
+    font-weight: 540;
+    white-space: normal;
+    line-height: 1.3;
+    text-align: start;
+
+    svg {
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
+      color: var(--b3-theme-on-surface);
+      margin: 0;
+    }
+
+    &:hover:not(:disabled) {
+      background: var(--b3-theme-primary-lightest);
+      border-color: var(--b3-theme-primary);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--b3-focus-color, var(--b3-theme-primary));
+      outline-offset: 2px;
+    }
+  }
+
+  &__row-status, &__feedback {
+    margin: 0;
+    color: var(--b3-theme-on-surface);
+    font-size: .82rem;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+
+    &:empty, &[hidden] {
+      display: none;
+    }
+  }
+
+  &__row-status {
+    grid-column: 2 / -1;
+    padding-top: 6px;
+  }
+
+  &__feedback {
+    padding: 12px 18px;
+    border-top: 1px solid var(--b3-config-divider, var(--b3-border-color));
+  }
+
+  &__advanced {
+    &:not([open]) > .agent-hub__advanced-content {
+      display: none;
+    }
+
+    > summary {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      border-radius: 12px;
+      cursor: pointer;
+      padding: 15px 18px;
+      list-style: none;
+
+      &::-webkit-details-marker {
+        display: none;
+      }
+
+      &:hover {
+        background: var(--b3-theme-primary-lightest);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--b3-focus-color, var(--b3-theme-primary));
+        outline-offset: 2px;
+      }
+    }
+
+    &[open] > summary .agent-hub__disclosure-arrow svg {
+      transform: rotate(90deg);
+    }
+  }
+
+  &__disclosure-arrow {
+    display: flex;
+    width: 22px;
+    justify-content: center;
+    color: var(--b3-theme-on-surface);
+    flex-shrink: 0;
+
+    svg {
+      width: 14px;
+      height: 14px;
+      transition: transform 120ms ease;
+    }
+  }
+
+  &__advanced-content {
+    display: grid;
+    min-width: 0;
+  }
+
+  &__diagnostics {
+    border-top: 1px solid var(--b3-config-divider, var(--b3-border-color));
+    padding: 15px 18px;
     min-width: 0;
     display: grid;
-    gap: 18px;
+    gap: 11px;
 
-    &--wide {
-      grid-column: 1 / -1;
+    h4 {
+      margin: 0;
+      font-weight: 600;
+      font-size: .86rem;
+      line-height: 1.45;
+    }
+
+    > button {
+      justify-self: start;
     }
   }
 
-  &__card-heading {
+  &__status-row {
+    display: flex;
     flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
 
-    > svg {
-      width: 30px;
-      height: 30px;
-      padding: 6px;
-      box-sizing: border-box;
-      color: var(--b3-theme-primary);
-      background: var(--b3-theme-primary-lightest);
-      border-radius: var(--b3-border-radius);
-      flex-shrink: 0;
-    }
-
-    h3 {
-      min-width: 0;
-      flex: 1;
-      font-size: 16px;
-      margin: 0;
-      font-weight: 650;
-    }
+    h4 { flex: 1 0 120px; }
   }
 
   &__badge {
@@ -98,9 +259,9 @@
     border: 1px solid var(--b3-border-color);
     color: var(--b3-theme-on-surface);
     background: var(--b3-theme-background);
-    border-radius: 999px;
-    padding: 4px 10px;
-    font-size: 12px;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: .75rem;
     overflow-wrap: anywhere;
 
     &[data-active="true"] {
@@ -110,119 +271,61 @@
     }
   }
 
-  &__capability {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    color: var(--b3-theme-on-surface);
-    font-size: 13px;
-
-    strong {
-      font-weight: 500;
-    }
-  }
-
-  &__actions {
-    display: flex;
-    justify-content: flex-end;
-
-    .b3-button {
-      min-height: 32px;
-    }
-  }
-
-  &__owner-actions {
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-
-    > span {
-      color: var(--b3-theme-on-surface);
-      font-size: 13px;
-      overflow-wrap: anywhere;
-      margin-right: auto;
-    }
-
-    > span:empty {
-      display: none;
-    }
-  }
-
   &__metrics {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
-    gap: 12px;
+    gap: 8px;
   }
 
   &__metric {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
     min-width: 0;
-    display: grid;
-    gap: 5px;
-    padding: 14px 16px;
-    border: 1px solid var(--b3-config-divider, var(--b3-border-color));
-    background: var(--b3-theme-background);
-    border-radius: var(--b3-border-radius);
-
-    strong {
-      font-size: clamp(24px, 4vw, 34px);
-      font-variant-numeric: tabular-nums;
-      line-height: 1.25;
-      font-weight: 680;
-      letter-spacing: -.025em;
-      overflow-wrap: anywhere;
-    }
+    font-size: .82rem;
+    line-height: 1.5;
 
     span {
-      font-size: 13px;
       color: var(--b3-theme-on-surface);
       overflow-wrap: anywhere;
     }
+
+    strong {
+      color: var(--b3-theme-on-background);
+      font-weight: 550;
+      text-align: end;
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
   }
 
-  &__note, &__pairing p {
+  &__note {
     margin: 0;
-    font-size: 13px;
+    font-size: .82rem;
     color: var(--b3-theme-on-surface);
     line-height: 1.6;
   }
+}
 
-  &__pair-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
+@container (max-width: 460px) {
+  .agent-hub__row {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 15px 12px;
 
-    .b3-button {
-      white-space: normal;
-    }
-  }
-
-  &__pairing {
-    border-top: 1px solid var(--b3-border-color);
-    padding-top: 12px;
-
-    summary {
-      cursor: pointer;
-      font-size: 13px;
-      color: var(--b3-theme-on-background);
-      font-weight: 600;
-      width: fit-content;
-      padding: 5px 3px;
-      border-radius: var(--b3-border-radius-s);
-
-      &:focus-visible {
-        outline: 2px solid var(--b3-focus-color);
-        outline-offset: 2px;
-      }
+    & + &::before {
+      inset-inline: 59px 12px;
     }
 
-    p {
-      margin-top: 8px;
+    .agent-hub__button {
+      grid-column: 2;
+      justify-self: start;
+      margin-top: 6px;
     }
   }
 }
 
-@container (max-width: 560px) {
-  .agent-hub__grid {
-    grid-template-columns: minmax(0, 1fr);
+@media (prefers-reduced-motion: reduce) {
+  .agent-hub__disclosure-arrow svg {
+    transition: none;
   }
 }

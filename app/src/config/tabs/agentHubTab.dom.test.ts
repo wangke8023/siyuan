@@ -27,6 +27,9 @@ test("Agent Hub desktop metadata-only panel works through the native IPC channel
         const sprite = readFileSync(new URL("../../../appearance/icons/litheness/icon.js", import.meta.url), "utf8");
         const light = readFileSync(new URL("../../../appearance/themes/daylight/theme.css", import.meta.url), "utf8");
         const dark = readFileSync(new URL("../../../appearance/themes/midnight/theme.css", import.meta.url), "utf8");
+        const palettes = Object.fromEntries(["hub-linen","hub-glacier","hub-forest","hub-nocturne"].map(name => [name,
+            (["hub-linen","hub-glacier"].includes(name) ? light : dark) + "\n" +
+            readFileSync(new URL("../../../appearance/themes/"+name+"/theme.css", import.meta.url), "utf8")]));
         for (const name of ["profile", "session", "home"]) mkdirSync(join(fixture, name));
         const setup = `async function setup(modules, lang) {
             const load = (text, loadDep) => { const result = {}; new Function("exports", "require", text)(result, loadDep); return result; };
@@ -44,7 +47,7 @@ test("Agent Hub desktop metadata-only panel works through the native IPC channel
 const {app,BrowserWindow,ipcMain}=require("electron");
 app.setPath("userData",path.join(__dirname,"profile"));app.setPath("sessionData",path.join(__dirname,"session"));app.setPath("home",path.join(__dirname,"home"));
 app.disableHardwareAcceleration();app.dock?.hide();
-const sprite=${JSON.stringify(sprite)},setup=${JSON.stringify(setup)},modules=${JSON.stringify(modules)},lang=${JSON.stringify(lang)},css=${JSON.stringify(css)},light=${JSON.stringify(light)},dark=${JSON.stringify(dark)};
+const sprite=${JSON.stringify(sprite)},setup=${JSON.stringify(setup)},modules=${JSON.stringify(modules)},lang=${JSON.stringify(lang)},css=${JSON.stringify(css)},light=${JSON.stringify(light)},dark=${JSON.stringify(dark)},palettes=${JSON.stringify(palettes)};
 const loadModule=(text,load)=>{const result={};new Function("exports","require",text)(result,load);return result;};
 const pagePaths=loadModule(modules.pagePaths,require);
 const argv=loadModule(modules.argv,require);
@@ -75,9 +78,13 @@ app.whenReady().then(async()=>{
  await win.webContents.executeJavaScript('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
  const image=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error("offscreen paint timeout")),5000);win.webContents.once("paint",(_event,_dirty,image)=>{clearTimeout(timer);resolve(image)});win.webContents.invalidate();});
  fs.writeFileSync(path.join(process.env.SIYUAN_AGENT_HUB_QA_OUTPUT,name),image.toPNG());};
- const badgeContrast=()=>win.webContents.executeJavaScript('(()=>{const el=document.querySelector("[data-agent-hub-status]");const rgba=str=>str.match(/[0-9.]+/g).map(Number);const card=rgba(getComputedStyle(el.closest("article")).backgroundColor);const bg=rgba(getComputedStyle(el).backgroundColor);const alpha=bg[3]===undefined?1:bg[3];const background=bg.slice(0,3).map((n,i)=>n*alpha+card[i]*(1-alpha));const luminance=rgb=>rgb.slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);const fg=luminance(rgba(getComputedStyle(el).color)), b=luminance(background);return (Math.max(fg,b)+.05)/(Math.min(fg,b)+.05)})()');
- const snapshot=()=>win.webContents.executeJavaScript('({counts:[...document.querySelectorAll("[data-agent-hub-count]")].map(e=>e.textContent),status:document.querySelector("[data-agent-hub-status]").textContent,fields:document.querySelectorAll("input,textarea,[contenteditable]").length,scrollWidth:document.documentElement.scrollWidth,width:innerWidth,columns:getComputedStyle(document.querySelector(".agent-hub__grid")).gridTemplateColumns.split(" ").length,visible:!!document.querySelector(".agent-hub__card").getBoundingClientRect().height})');
- assert.deepEqual((await snapshot()).counts,["2","4","2","1","3"]);assert.equal((await snapshot()).status,lang.agentHubReady);assert.equal((await snapshot()).fields,0);assert.equal((await snapshot()).columns,2);assert.ok(await badgeContrast()>=4.5);assert.equal(reads,1);
+ const badgeContrast=()=>win.webContents.executeJavaScript('(()=>{const el=document.querySelector("[data-agent-hub-status]");const rgba=str=>str.match(/[0-9.]+/g).map(Number);const card=rgba(getComputedStyle(el.closest("details")).backgroundColor);const bg=rgba(getComputedStyle(el).backgroundColor);const alpha=bg[3]===undefined?1:bg[3];const background=bg.slice(0,3).map((n,i)=>n*alpha+card[i]*(1-alpha));const luminance=rgb=>rgb.slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);const fg=luminance(rgba(getComputedStyle(el).color)), b=luminance(background);return (Math.max(fg,b)+.05)/(Math.min(fg,b)+.05)})()');
+ const snapshot=()=>win.webContents.executeJavaScript('({counts:[...document.querySelectorAll("[data-agent-hub-count]")].map(e=>e.textContent),status:document.querySelector("[data-agent-hub-status]").textContent,fields:document.querySelectorAll("input,textarea,[contenteditable]").length,scrollWidth:document.documentElement.scrollWidth,width:innerWidth,columns:getComputedStyle(document.querySelector(".agent-hub__row")).gridTemplateColumns.split(" ").length,visible:!!document.querySelector(".agent-hub__row").getBoundingClientRect().height,detailsOpen:document.querySelector("details").open,metricsVisible:!!document.querySelector(".agent-hub__metric").getBoundingClientRect().height,reuseVisible:!!document.querySelector("[data-agent-hub-action=pair-reuse]").getBoundingClientRect().height,mainVisible:[...document.querySelectorAll(".agent-hub__row button")].every(b=>b.getBoundingClientRect().height>0),unavailable:!document.querySelector("[data-agent-hub-unavailable]").hidden})');
+ assert.deepEqual((await snapshot()).counts,["2","4","2","1","3"]);assert.equal((await snapshot()).status,lang.agentHubReady);assert.equal((await snapshot()).fields,0);assert.equal((await snapshot()).columns,3);assert.equal((await snapshot()).detailsOpen,false);assert.equal((await snapshot()).metricsVisible,false);assert.equal((await snapshot()).reuseVisible,false);assert.equal((await snapshot()).mainVisible,true);assert.equal((await snapshot()).unavailable,false);assert.equal(reads,1);
+ await capture("agent-hub-settings-light.png");
+ // Native disclosure is focusable, toggles without any custom ARIA emulation.
+ assert.equal(await win.webContents.executeJavaScript('document.querySelector("details summary").focus();document.activeElement===document.querySelector("details summary")'),true);
+
  const denied=await win.webContents.executeJavaScript('require("electron").ipcRenderer.invoke("siyuan-get",{cmd:"agentHubStatus",path:"synthetic-ignored"})');assert.deepEqual(denied,{available:false});assert.equal(reads,1);
  assert.equal(await win.webContents.executeJavaScript('document.querySelector("[data-agent-hub-action=owner-vault]").disabled'),false);
  await win.webContents.executeJavaScript('document.querySelector("[data-agent-hub-action=owner-vault]").click()');
@@ -88,22 +95,34 @@ app.whenReady().then(async()=>{
  const rejectedOwner=await win.webContents.executeJavaScript('require("electron").ipcRenderer.invoke("siyuan-get",{cmd:"agentHubOpenOwnerVault",path:"synthetic-forbidden"})');
  assert.equal(rejectedOwner,false);assert.equal(ownerCalls,1);
  await win.webContents.executeJavaScript('document.querySelector("[data-agent-hub-action=memory]").click();document.querySelector("[data-agent-hub-action=search]").click();document.querySelector("details summary").click()');
- assert.equal(await win.webContents.executeJavaScript('window.hubMemoryOpened'),1);assert.equal(await win.webContents.executeJavaScript('window.hubSearchOpened'),1);assert.equal(await win.webContents.executeJavaScript('document.querySelector("details").open'),true);
+ assert.equal(await win.webContents.executeJavaScript('window.hubMemoryOpened'),1);assert.equal(await win.webContents.executeJavaScript('window.hubSearchOpened'),1);assert.equal(await win.webContents.executeJavaScript('document.querySelector("details").open'),true);assert.equal((await snapshot()).metricsVisible,true);assert.equal((await snapshot()).reuseVisible,true);assert.ok(await badgeContrast()>=4.5);
  assert.equal(await win.webContents.executeJavaScript('document.querySelector("[data-agent-hub-action=pair-reuse]").disabled'),false);
  await win.webContents.executeJavaScript('document.querySelector("[data-agent-hub-action=pair-reuse]").click()');
  for(let i=0;i<40;i++){if(await win.webContents.executeJavaScript('document.querySelector("[data-agent-hub-pair-status]").textContent')===lang.agentHubPairCopied)break;await new Promise(r=>setTimeout(r,25));}
  assert.equal(await win.webContents.executeJavaScript('document.querySelector("[data-agent-hub-pair-status]").textContent'),lang.agentHubPairCopied);assert.equal(pairCalls,1);assert.equal(lastPairReuse,true);assert.equal(confirmations,1);
  for(let i=0;i<40;i++){if((await snapshot()).status===lang.agentHubReady)break;await new Promise(r=>setTimeout(r,25));}
  assert.equal((await snapshot()).status,lang.agentHubReady);assert.equal(await win.webContents.executeJavaScript('document.body.innerText.includes("synthetic-collection")'),false);
- await capture("agent-hub-light.png");
+ await capture("agent-hub-settings-light-advanced.png");
+ // Each built-in palette must keep the advanced status text readable.
+ for(const [name,palette] of Object.entries(palettes)){
+  await win.webContents.executeJavaScript('document.getElementById("theme").textContent='+JSON.stringify(palette));
+  assert.ok(await badgeContrast()>=4.5,name+" badge contrast");
+  assert.ok((await snapshot()).scrollWidth<=(await snapshot()).width,name+" overflow");
+ }
+ await win.webContents.executeJavaScript('document.getElementById("theme").textContent='+JSON.stringify(light));
+
  unsafe=true;await win.webContents.executeJavaScript('document.querySelector("[data-agent-hub-action=refresh]").click()');
  for(let i=0;i<40;i++){if((await snapshot()).status===lang.agentHubUnavailable)break;await new Promise(r=>setTimeout(r,25));}
- assert.deepEqual((await snapshot()).counts,["—","—","—","—","—"]);assert.equal((await snapshot()).status,lang.agentHubUnavailable);assert.equal(await win.webContents.executeJavaScript('document.querySelector("[data-agent-hub-action=owner-vault]").disabled'),true);
+ assert.deepEqual((await snapshot()).counts,["—","—","—","—","—"]);assert.equal((await snapshot()).status,lang.agentHubUnavailable);assert.equal((await snapshot()).unavailable,true);assert.equal(await win.webContents.executeJavaScript('document.querySelector("[data-agent-hub-action=owner-vault]").disabled'),true);
  assert.equal(await win.webContents.executeJavaScript('document.body.innerText.includes("synthetic-forbidden")'),false);assert.equal(reads,4);assert.equal(win.isVisible(),false);
  const first=win;unsafe=false;await open(440,1040,true);first.destroy();
- const narrow=await snapshot();assert.equal(narrow.visible,true);assert.ok(narrow.width<500);assert.ok(narrow.scrollWidth<=narrow.width);assert.equal(narrow.columns,1);assert.equal(narrow.status,lang.agentHubReady);assert.ok(await badgeContrast()>=4.5);
+ const narrow=await snapshot();assert.equal(narrow.visible,true);assert.ok(narrow.width<500);assert.ok(narrow.scrollWidth<=narrow.width);assert.equal(narrow.columns,2);assert.equal(narrow.status,lang.agentHubReady);assert.equal(narrow.detailsOpen,false);assert.equal(narrow.mainVisible,true);
  assert.notEqual(await win.webContents.executeJavaScript('getComputedStyle(document.documentElement).getPropertyValue("--b3-theme-background").trim()'),"#ffffff");
- await win.webContents.executeJavaScript('document.querySelector("details summary").click()');await capture("agent-hub-dark-narrow.png");
+ await capture("agent-hub-settings-dark-narrow.png");
+ await win.webContents.executeJavaScript('document.querySelector("details summary").click()');
+ assert.equal((await snapshot()).metricsVisible,true);assert.ok(await badgeContrast()>=4.5);
+ assert.ok((await snapshot()).scrollWidth<=(await snapshot()).width);
+ await capture("agent-hub-settings-dark-narrow-advanced.png");
  assert.equal(reads,5);assert.equal(win.isVisible(),false);
  console.log("Agent Hub actual IPC/DOM light, narrow dark, refresh denial passed");
  win.destroy();server.close();app.exit(0);

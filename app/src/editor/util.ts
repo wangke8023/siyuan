@@ -86,6 +86,8 @@ export const openFileById = async (options: {
     afterOpen?: (model: Model) => void,
     scrollPosition?: ScrollLogicalPosition
     retryOnUnavailable?: number
+    /** Only the legacy onboarding automatic sample open uses this marker. */
+    onboardingAutoOpen?: true
 }): Promise<Tab | void> => {
     const response = await fetchSyncPost("/api/block/getBlockInfo", {id: options.id, notebook: options.notebookId});
     if (response.code === -1 || response.code === 3) {
@@ -106,6 +108,12 @@ export const openFileById = async (options: {
     if (response.code !== 0) {
         return;
     }
+    // The old welcome flow asynchronously auto-opens its sample document. It
+    // must not steal the new simple workspace (or a user's active editor) when
+    // the lookup completes after the shell mounted. Explicit clicks, URI opens,
+    // and normal session restore never set this marker.
+    const simpleMode = document.body?.dataset.hubWorkspaceMode;
+    if (options.onboardingAutoOpen === true && simpleMode && simpleMode !== "advanced") return;
     const zoomIn = options.zoomIn === true && options.id !== response.data.rootID;
 
     return openFile({
@@ -162,6 +170,7 @@ export const openAssetInBackground = (app: App, assetPath: string, page: number 
 };
 
 export const openFile = async (options: IOpenFileOptions, anchor?: Wnd) => {
+    if (document.body?.dataset.hubWorkspaceMode) window.dispatchEvent(new Event("siyuan-simple-workspace-open-editor"));
     if (typeof options.removeCurrentTab === "undefined") {
         options.removeCurrentTab = true;
     }

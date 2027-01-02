@@ -21,7 +21,8 @@ export const agentHubHidden = () => !isAvailableHost();
 export const getAgentHubKeywords = () => {
     const lang = window.siyuan.languages;
     return ["Agent Hub", "VaultFill", lang.agentHubDescription, lang.aiMemory, lang.search, lang.semanticSearch,
-        lang.secrets, lang.agentHubBrowserPairings, lang.agentHubBrowserRecords, lang.sync];
+        lang.secrets, lang.agentHubBrowserPairings, lang.agentHubBrowserRecords, lang.sync, lang.agentHubSettingsTitle,
+        lang.agentHubKnowledgeTitle, lang.agentHubMemoryTitle, lang.agentHubSecurityTitle, lang.agentHubBrowserTitle].filter(Boolean);
 };
 
 const countFields = ["keyCount", "versionCount", "browserCollections", "browserLinks", "browserRecords"] as const;
@@ -38,40 +39,77 @@ export const parseAgentHubCounts = (value: unknown): AgentHubCounts | null => {
     return Object.fromEntries(countFields.map(key => [key, input[key]])) as AgentHubCounts;
 };
 
-const metric = (key: CountField, title: string) => `<div class="agent-hub__metric"><strong data-agent-hub-count="${key}">—</strong><span>${escapeHtml(title)}</span></div>`;
+// Semantic grouped rows and a single disclosure follow Apple HIG Settings and
+// Disclosure controls. The native disclosure stays keyboard-accessible and the
+// existing IPC actions retain their independent authorization and strict guards.
+const metric = (key: CountField, title: string) => `<div class="agent-hub__metric"><span>${escapeHtml(title)}</span><strong data-agent-hub-count="${key}">—</strong></div>`;
 const icon = (name: string) => `<svg aria-hidden="true"><use xlink:href="#${name}"></use></svg>`;
+const copy = (lang: ILanguages, key: string, fallback: string) => escapeHtml(lang[key] || fallback);
 
 export const genAgentHubHTML = (lang: ILanguages, memoryActive: boolean, semanticActive: boolean, aiAvailable = true) => `<section class="agent-hub" aria-label="Agent Hub">
     <header class="agent-hub__header">
-        <div class="agent-hub__heading">${icon("iconSparkles")}<div><h2>Agent Hub</h2><p>${escapeHtml(lang.agentHubDescription)}</p></div></div>
-        <button type="button" class="b3-button b3-button--outline" data-agent-hub-action="refresh">${icon("iconRefresh")}${escapeHtml(lang.refresh)}</button>
+        <div class="agent-hub__heading"><h2>${copy(lang, "agentHubSettingsTitle", "Knowledge & AI")}</h2><p>${copy(lang, "agentHubSettingsIntro", lang.agentHubDescription)}</p></div>
     </header>
-    <div class="agent-hub__grid">
-        <article class="agent-hub__card">
-            <div class="agent-hub__card-heading">${icon("iconSearch")}<h3>${escapeHtml(lang.search)}</h3></div>
-            <div class="agent-hub__capability"><strong>${escapeHtml(lang.semanticSearch)}</strong><span class="agent-hub__badge" data-active="${semanticActive}">${escapeHtml(semanticActive ? lang.aiMemoryStateActive : lang.aiMemoryStateDisabled)}</span></div>
-            <div class="agent-hub__actions"><button type="button" class="b3-button b3-button--outline" data-agent-hub-action="search">${escapeHtml(lang.config)}</button></div>
-        </article>
-        <article class="agent-hub__card">
-            <div class="agent-hub__card-heading">${icon("iconSparkles")}<h3>${escapeHtml(lang.aiMemory)}</h3></div>
-            <div class="agent-hub__capability"><strong>${escapeHtml(lang.aiMemoryState)}</strong><span class="agent-hub__badge" data-active="${memoryActive}">${escapeHtml(memoryActive ? lang.aiMemoryStateActive : lang.aiMemoryStateDisabled)}</span></div>
-            <div class="agent-hub__actions"><button type="button" class="b3-button b3-button--outline" data-agent-hub-action="memory"${aiAvailable ? "" : " disabled"}>${escapeHtml(memoryActive ? lang.manage : lang.config)}</button></div>
-        </article>
-        <article class="agent-hub__card agent-hub__card--wide">
-            <div class="agent-hub__card-heading">${icon("iconLock")}<h3>${escapeHtml(lang.secrets)}</h3><span class="agent-hub__badge" data-agent-hub-status role="status" aria-live="polite">${escapeHtml(lang.loading)}</span></div>
-            <div class="agent-hub__metrics">${metric("keyCount", lang.agentHubKeys)}${metric("versionCount", lang.version)}</div>
-            <p class="agent-hub__note">${escapeHtml(lang.agentHubVaultIsolation)}</p>
-            <div class="agent-hub__actions agent-hub__owner-actions"><span data-agent-hub-owner-status role="status" aria-live="polite"></span><button type="button" class="b3-button b3-button--primary" data-agent-hub-action="owner-vault" disabled>${icon("iconKey")}${escapeHtml(lang.manage)}</button></div>
-        </article>
-        <article class="agent-hub__card agent-hub__card--wide">
-            <div class="agent-hub__card-heading">${icon("iconCloud")}<h3>VaultFill</h3></div>
-            <div class="agent-hub__metrics">${metric("browserLinks", lang.agentHubBrowserPairings)}${metric("browserCollections", lang.agentHubBrowserCollections)}${metric("browserRecords", lang.agentHubBrowserRecords)}</div>
-            <details class="agent-hub__pairing"><summary>${escapeHtml(lang.agentHubPairing)}</summary><p>${escapeHtml(lang.agentHubPairInstructions)}</p>
-                <div class="agent-hub__pair-buttons"><button type="button" class="b3-button" data-agent-hub-action="pair-new" disabled>${escapeHtml(lang.agentHubPairNew)}</button><button type="button" class="b3-button b3-button--outline" data-agent-hub-action="pair-reuse" disabled>${escapeHtml(lang.agentHubPairReuse)}</button></div>
-                <p data-agent-hub-pair-status role="status" aria-live="polite"></p>
-            </details>
-        </article>
-    </div>
+    <section class="agent-hub__section">
+        <h3>${copy(lang, "agentHubKnowledgeGroup", "Knowledge & memory")}</h3>
+        <div class="agent-hub__group">
+            <div class="agent-hub__row">
+                <span class="agent-hub__icon">${icon("iconSearch")}</span>
+                <div class="agent-hub__row-copy"><h4>${copy(lang, "agentHubKnowledgeTitle", lang.search)}</h4><p>${copy(lang, "agentHubKnowledgeSubtitle", "Help AI find relevant content in your notes.")}</p></div>
+                <button type="button" class="agent-hub__button b3-button b3-button--outline" data-agent-hub-action="search" aria-label="${copy(lang, "agentHubKnowledgeTitle", lang.search)} · ${escapeHtml(lang.config)}">${escapeHtml(lang.config)}${icon("iconRight")}</button>
+            </div>
+            <div class="agent-hub__row">
+                <span class="agent-hub__icon">${icon("iconBrain")}</span>
+                <div class="agent-hub__row-copy"><h4>${copy(lang, "agentHubMemoryTitle", lang.aiMemory)}</h4><p>${copy(lang, "agentHubMemorySubtitle", "Review and organize saved AI memories.")}</p></div>
+                <button type="button" class="agent-hub__button b3-button b3-button--outline" data-agent-hub-action="memory" aria-label="${copy(lang, "agentHubMemoryTitle", lang.aiMemory)} · ${escapeHtml(memoryActive ? lang.manage : lang.config)}"${aiAvailable ? "" : " disabled"}>${escapeHtml(memoryActive ? lang.manage : lang.config)}${icon("iconRight")}</button>
+            </div>
+        </div>
+    </section>
+    <section class="agent-hub__section">
+        <h3>${copy(lang, "agentHubSecurityGroup", "Privacy & connections")}</h3>
+        <div class="agent-hub__group">
+            <div class="agent-hub__row">
+                <span class="agent-hub__icon agent-hub__icon--lock">${icon("iconLock")}</span>
+                <div class="agent-hub__row-copy"><h4>${copy(lang, "agentHubSecurityTitle", lang.secrets)}</h4><p>${copy(lang, "agentHubSecuritySubtitle", "Manage keys and passwords in a separate secure window. They never appear in knowledge search.")}</p></div>
+                <button type="button" class="agent-hub__button b3-button b3-button--outline" data-agent-hub-action="owner-vault" disabled>${copy(lang, "agentHubOpenVault", lang.manage)}${icon("iconRight")}</button>
+                <p class="agent-hub__row-status" data-agent-hub-owner-status role="status" aria-live="polite"></p>
+            </div>
+            <div class="agent-hub__row">
+                <span class="agent-hub__icon">${icon("iconLink")}</span>
+                <div class="agent-hub__row-copy"><h4>${copy(lang, "agentHubBrowserTitle", "Browser connection")}</h4><p>${copy(lang, "agentHubBrowserSubtitle", "Connect VaultFill with a one-time code to sync authorized website logins and categories.")}</p></div>
+                <button type="button" class="agent-hub__button b3-button b3-button--outline" data-agent-hub-action="pair-new" disabled>${copy(lang, "agentHubConnectNew", lang.agentHubPairNew)}${icon("iconRight")}</button>
+            </div>
+            <p class="agent-hub__feedback" data-agent-hub-unavailable role="status" aria-live="polite" hidden>${copy(lang, "agentHubConnectionNotice", "The vault and browser connection are temporarily unavailable. Open Advanced options and refresh.")}</p>
+            <p class="agent-hub__feedback" data-agent-hub-pair-status role="status" aria-live="polite"></p>
+        </div>
+    </section>
+    <details class="agent-hub__advanced">
+        <summary>
+            <span class="agent-hub__disclosure-arrow">${icon("iconRight")}</span>
+            <span class="agent-hub__row-copy"><strong>${copy(lang, "agentHubAdvancedTitle", "Advanced options")}</strong><span>${copy(lang, "agentHubAdvancedSubtitle", "View service status, record counts and existing connections")}</span></span>
+        </summary>
+        <div class="agent-hub__advanced-content">
+            <article class="agent-hub__diagnostics">
+                <div class="agent-hub__status-row">
+                    <h4>${copy(lang, "agentHubStatusTitle", "Local service status")}</h4>
+                    <span class="agent-hub__badge" data-agent-hub-status role="status" aria-live="polite">${escapeHtml(lang.loading)}</span>
+                    <button type="button" class="agent-hub__button b3-button b3-button--outline" data-agent-hub-action="refresh">${icon("iconRefresh")}${escapeHtml(lang.refresh)}</button>
+                </div>
+                <div class="agent-hub__metric"><span>${escapeHtml(lang.semanticSearch)}</span><strong>${escapeHtml(semanticActive ? lang.aiMemoryStateActive : lang.aiMemoryStateDisabled)}</strong></div>
+                <div class="agent-hub__metric"><span>${escapeHtml(lang.aiMemoryState)}</span><strong>${escapeHtml(memoryActive ? lang.aiMemoryStateActive : lang.aiMemoryStateDisabled)}</strong></div>
+            </article>
+            <article class="agent-hub__diagnostics">
+                <h4>${copy(lang, "agentHubAdvancedMetrics", "Data summary")}</h4>
+                <div class="agent-hub__metrics">${metric("keyCount", lang.agentHubKeys)}${metric("versionCount", lang.version)}${metric("browserLinks", lang.agentHubBrowserPairings)}${metric("browserCollections", lang.agentHubBrowserCollections)}${metric("browserRecords", lang.agentHubBrowserRecords)}</div>
+                <p class="agent-hub__note">${escapeHtml(lang.agentHubVaultIsolation)}</p>
+            </article>
+            <article class="agent-hub__diagnostics">
+                <h4>${copy(lang, "agentHubAdvancedConnection", "Existing connections")}</h4>
+                <p class="agent-hub__note">${copy(lang, "agentHubReuseExplanation", lang.agentHubPairInstructions)}</p>
+                <button type="button" class="agent-hub__button b3-button b3-button--outline" data-agent-hub-action="pair-reuse" disabled>${escapeHtml(lang.agentHubPairReuse)}</button>
+            </article>
+        </div>
+    </details>
 </section>`;
 
 export const pairCodeWasCopied = (value: unknown) => {
@@ -116,6 +154,7 @@ export const mountAgentHubTab = async (root: HTMLElement) => {
     const panel = root.querySelector<HTMLElement>(".agent-hub");
     const refresh = panel.querySelector<HTMLButtonElement>('[data-agent-hub-action="refresh"]');
     const status = panel.querySelector<HTMLElement>("[data-agent-hub-status]");
+    const unavailable = panel.querySelector<HTMLElement>("[data-agent-hub-unavailable]");
     const pairNew = panel.querySelector<HTMLButtonElement>('[data-agent-hub-action="pair-new"]');
     const pairReuse = panel.querySelector<HTMLButtonElement>('[data-agent-hub-action="pair-reuse"]');
     const pairStatus = panel.querySelector<HTMLElement>("[data-agent-hub-pair-status]");
@@ -137,6 +176,7 @@ export const mountAgentHubTab = async (root: HTMLElement) => {
         updatePairButtons();
         status.textContent = lang.loading;
         status.removeAttribute("data-active");
+        unavailable.hidden = true;
         for (const field of countFields) panel.querySelector(`[data-agent-hub-count="${field}"]`).textContent = "—";
         let counts: AgentHubCounts | null = null;
         try {
@@ -149,6 +189,7 @@ export const mountAgentHubTab = async (root: HTMLElement) => {
         status.textContent = counts ? lang.agentHubReady : lang.agentHubUnavailable;
         status.setAttribute("data-active", String(Boolean(counts)));
         knownCounts = counts;
+        unavailable.hidden = Boolean(counts);
         updatePairButtons();
         if (!counts) return;
         for (const field of countFields) panel.querySelector(`[data-agent-hub-count="${field}"]`).textContent = counts[field].toLocaleString();

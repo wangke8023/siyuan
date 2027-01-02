@@ -81,6 +81,7 @@ import {initializeEnglishCommandTranslations} from "./command/english";
 import {loadLanguages} from "./boot/loadLanguages";
 import {installPluginStorageFetchAppId} from "./util/fetchAppId";
 import {initWindowWithLoading} from "./boot/loading";
+import {mountSimpleWorkspace} from "./agentHub/workspace";
 import {completeStartup, guardStartup, reportStartupError, setStartupLanguage, setStartupStage} from "./boot/startupError";
 
 const startupRequestFailed = (response: IWebSocketData) => reportStartupError(new Error(response.msg || String(response.code)));
@@ -396,6 +397,7 @@ export class App {
                         }
                         /// #endif
                         window.siyuan.isReady = true;
+                        mountSimpleWorkspace(this);
                         mainWs.flushMainMessages();
                         bootSync();
                         exitAfterSettingsReset();

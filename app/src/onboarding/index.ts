@@ -253,6 +253,7 @@ export const openDesktopOnboarding = (app: App) => {
         void openFileById({
             app,
             id: window.siyuan.config.onboarding.documentID,
+            onboardingAutoOpen: true,
             action: [Constants.CB_GET_FOCUSFIRST],
         }).finally(() => {
             openingOnboardingDocument = false;

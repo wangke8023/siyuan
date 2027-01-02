@@ -32,10 +32,38 @@ test("Agent Hub initial markup never shows an unconfirmed count or a credential 
     assert.equal((html.match(/data-agent-hub-count="[A-Za-z]+">—/g) ?? []).length, 5);
     assert.match(html, /Agent Hub/);
     assert.match(html, /VaultFill/);
-    assert.match(html, /配对 VaultFill/);
+    assert.match(html, /浏览器连接/);
+    assert.match(html, /知识查找/);
+    assert.match(html, /AI 记忆/);
+    assert.match(html, /安全凭据/);
+    assert.match(html, /高级选项/);
     assert.match(html, /长期记忆/);
     assert.match(html, /语义搜索/);
     assert.doesNotMatch(html, /<input|textarea|type="password"|contenteditable|secret:\/\//i);
+});
+
+
+test("daily actions are visible and sensitive diagnostics are disclosed only on request", () => {
+    const {genAgentHubHTML} = load();
+    const lang = JSON.parse(readFileSync(new URL("../../../appearance/langs/zh-CN.json", import.meta.url), "utf8")) as ILanguages;
+    const html = genAgentHubHTML(lang, true, true);
+    const advancedIndex = html.indexOf('<details class="agent-hub__advanced">');
+    assert.ok(advancedIndex > 0);
+    const daily = html.slice(0, advancedIndex), advanced = html.slice(advancedIndex);
+    assert.doesNotMatch(daily, /data-agent-hub-count|data-agent-hub-status|action="pair-reuse"|action="refresh"|语义搜索/);
+    for (const action of ["search", "memory", "owner-vault", "pair-new"]) {
+        assert.ok(daily.includes('data-agent-hub-action="'+action+'"'));
+    }
+    assert.match(daily, /data-agent-hub-unavailable[^>]+hidden/);
+    assert.match(advanced, /data-agent-hub-action="pair-reuse" disabled/);
+    assert.match(advanced, /data-agent-hub-action="refresh"/);
+    assert.equal((html.match(/<details/g) || []).length, 1);
+    assert.doesNotMatch(genAgentHubHTML(lang, false, false, false).slice(0, advancedIndex), /data-agent-hub-action="memory"[^>]*>管理/);
+    assert.match(genAgentHubHTML(lang, false, false, false), /data-agent-hub-action="memory"[^>]* disabled/);
+    // Files for other supported locales keep their existing translated controls,
+    // with English fallback for new wording rather than undefined strings.
+    const ja = JSON.parse(readFileSync(new URL("../../../appearance/langs/ja.json", import.meta.url), "utf8")) as ILanguages;
+    assert.doesNotMatch(genAgentHubHTML(ja, true, false), /undefined|\[object Object\]/);
 });
 
 
